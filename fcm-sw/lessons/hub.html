@@ -269,7 +269,30 @@
         } else document.getElementById('lerr').textContent=(res&&res.message)||'비밀번호 오류';
       }).catch(function(e){ b.disabled=false; b.textContent='입장'; document.getElementById('lerr').textContent='오류: '+e.message; });
   }
-  if(TOK){ document.getElementById('lock').style.display='none'; document.getElementById('app').style.display='block'; startHub(); }
+  // 저장된 토큰이 있어도 먼저 유효한지 확인 — 만료됐으면 잠금화면 유지
+  if(TOK){
+    document.getElementById('lock').style.display='none';
+    document.getElementById('app').style.display='block';
+    startHub();
+    portalRPC('validateTeacherSession',[TOK]).then(function(r){
+      if(!(r && r.success)) relock('로그인이 만료됐어요. 다시 입장해주세요.');
+    }).catch(function(){});
+  }
+
+  // 토큰 만료 시 잠금화면으로 되돌리기 (없으면 '로그인이 만료됐어요'만 찍히고 빠져나갈 방법이 없음)
+  function relock(msg){
+    TOK=''; localStorage.removeItem('lesson_ptok');
+    if(pollTimer){ clearInterval(pollTimer); pollTimer=null; }
+    document.getElementById('app').style.display='none';
+    var lk=document.getElementById('lock'); lk.style.display='flex';
+    document.getElementById('lerr').textContent = msg || '로그인이 만료됐어요. 다시 입장해주세요.';
+    var pw=document.getElementById('lpw'); if(pw){ pw.value=''; setTimeout(function(){ pw.focus(); },100); }
+  }
+  // RPC 결과가 '로그인 만료'면 true 반환하며 잠금 처리
+  function authFail(res){
+    if(res && res.success===false && /로그인|만료/.test(String(res.message||''))){ relock(res.message); return true; }
+    return false;
+  }
 
   function logout(){
     try{ fetch(PORTAL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:'teacherLogout',args:[TOK]})}); }catch(_){}
@@ -375,6 +398,7 @@
   function loadPlans(){
     if(!DETAIL_ACT) return;
     portalRPC('activityList',[TOK,'',['draft','live']]).then(function(res){
+      if(authFail(res)) return;
       if(!res||!res.success){ document.getElementById('planGrid').innerHTML='<div class="wempty">오류: '+esc((res&&res.message)||'')+'</div>'; return; }
       PLANS=res.acts||{}; renderPlans();
     }).catch(function(e){ document.getElementById('planGrid').innerHTML='<div class="wempty">오류: '+esc(e.message)+'</div>'; });
@@ -596,6 +620,7 @@
 
   function setPlanState(act,id,state,force){
     portalRPC('activitySetState',[TOK,act,id,state,!!force]).then(function(res){
+      if(authFail(res)) return;
       if(res&&res.success){ toast(state==='live'?'▶️ 진행 시작':'✅ 종료됨'); loadPlans(); loadLive(); return; }
       if(res&&res.conflict){
         if(confirm('이 반에 이미 진행 중인 활동이 있어요.\n기존 것을 종료하고 이 활동을 진행할까요?')) setPlanState(act,id,state,true);
@@ -632,6 +657,7 @@
   function loadGames(){
     document.getElementById('gameGrid').innerHTML='<div class="wempty">불러오는 중…</div>';
     portalRPC('getLessonGames',[TOK]).then(function(res){
+      if(authFail(res)) return;
       if(!res||!res.success){ document.getElementById('gameGrid').innerHTML='<div class="wempty">오류: '+esc((res&&res.message)||'')+'</div>'; return; }
       GAMES=res.games||[]; renderGames();
     }).catch(function(e){ document.getElementById('gameGrid').innerHTML='<div class="wempty">오류: '+esc(e.message)+'</div>'; });
@@ -703,6 +729,7 @@
   function loadLinks(){
     document.getElementById('linkGrid').innerHTML='<div class="wempty">불러오는 중…</div>';
     portalRPC('getLinks',[TOK]).then(function(res){
+      if(authFail(res)) return;
       if(!res||!res.success){ document.getElementById('linkGrid').innerHTML='<div class="wempty">오류: '+esc((res&&res.message)||'')+'</div>'; return; }
       LINKS=res.links||[]; renderLinks();
     }).catch(function(e){ document.getElementById('linkGrid').innerHTML='<div class="wempty">오류: '+esc(e.message)+'</div>'; });
