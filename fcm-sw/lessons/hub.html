@@ -378,10 +378,6 @@
     });
   }
 
-  function openAct(key){
-    var a=ACTS.filter(function(x){return x.key===key;})[0]; if(!a) return;
-    openPage(a.page);
-  }
   function openPage(page){
     // 공용 토큰이 이미 localStorage에 있으므로 각 활동이 자동 인식 (lesson_ptok)
     window.open(BASE+page,'_blank');

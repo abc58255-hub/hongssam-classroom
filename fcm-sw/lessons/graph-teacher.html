@@ -25,30 +25,7 @@
   .panel { width:100%; max-width:560px; }
   .card { background:#fff; border:1px solid #fde4c4; border-radius:20px; padding:22px 24px; margin-bottom:16px; box-shadow:0 10px 26px rgba(234,88,12,.12), 0 2px 6px rgba(234,88,12,.05); }
   .card h3 { font-size:14px; font-weight:900; color:#7a5230; margin-bottom:12px; }
-  .presets { display:flex; flex-wrap:wrap; gap:7px; margin-bottom:14px; }
-  .presets button { background:#fff3dc; color:#7a5230; border:1px solid #eaddc2; border-radius:20px; padding:7px 13px; font-size:13px; font-weight:800; cursor:pointer; }
-  .abc { display:flex; align-items:center; gap:10px; justify-content:center; font-size:22px; font-weight:800; flex-wrap:wrap; }
-  .abc input { width:76px; padding:12px; border:1.5px solid #eaddc2; border-radius:12px; font-size:22px; text-align:center; font-weight:900; background:#fffdf7; }
-  .abc input:focus { outline:none; border-color:#d97706; }
   .hint { font-size:12px; color:#a68a63; margin-top:10px; text-align:center; }
-  .prevbox { margin-top:14px; background:#fff8ec; border:1px dashed #eaddc2; border-radius:12px; padding:10px 12px; }
-  .prevlab { font-size:11px; font-weight:800; color:#a68a63; margin-bottom:4px; }
-  .disp { width:100%; padding:11px; border:1.5px solid #eaddc2; border-radius:10px; font-size:18px; font-weight:900; text-align:center; color:#7a5230; background:#fff; }
-  .quicklab { font-size:11px; font-weight:800; color:#a68a63; margin:14px 0 6px; }
-  .row { display:flex; align-items:center; gap:10px; margin-bottom:12px; flex-wrap:wrap; }
-  .row label { font-size:14px; font-weight:700; }
-  .seg { display:flex; gap:6px; }
-  .seg button { background:#fff3dc; color:#7a5230; border:1px solid #eaddc2; border-radius:8px; padding:7px 12px; font-size:13px; font-weight:800; cursor:pointer; }
-  .seg button.on { background:#7a5230; color:#fff; border-color:#7a5230; }
-  .chk { display:flex; align-items:center; gap:8px; font-size:14px; font-weight:700; cursor:pointer; }
-  .chk input { width:18px; height:18px; }
-  .start { width:100%; padding:16px; background:linear-gradient(135deg,#f59e0b,#d97706); color:white; border:none; border-radius:14px; font-size:18px; font-weight:900; cursor:pointer; box-shadow:0 8px 22px rgba(217,119,6,.35); }
-  .savePreset { width:100%; padding:12px; background:#fff; color:#7a5230; border:1.5px solid #eaddc2; border-radius:12px; font-size:14px; font-weight:800; cursor:pointer; margin-bottom:10px; }
-  .savePreset:active { background:#fff3dc; }
-  .pstrow { display:flex; align-items:center; gap:8px; background:#fff8ec; border:1px solid #eaddc2; border-radius:12px; padding:10px 12px; margin-bottom:8px; }
-  .pstrow .peq { flex:1; min-width:0; font-size:15px; font-weight:900; color:#7a5230; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .pstrow .pgo { background:#d97706; color:#fff; border:none; border-radius:9px; padding:8px 14px; font-size:13px; font-weight:800; cursor:pointer; flex-shrink:0; }
-  .pstrow .pdel { background:#fff; color:#b91c1c; border:1px solid #fecaca; border-radius:9px; padding:8px 10px; font-size:13px; font-weight:800; cursor:pointer; flex-shrink:0; }
   /* 진행 중 방 배너 */
   .abrow { display:flex; align-items:center; gap:10px; flex-wrap:wrap; background:#fff7ed; border:1.5px solid #fdba74; border-radius:14px; padding:12px 14px; margin-bottom:12px; }
   .abinfo { flex:1; min-width:0; font-size:14px; font-weight:800; color:#9a3412; }
@@ -197,14 +174,6 @@
   }
 
   // ── 설정 화면 ──
-  var PRESETS=[
-    {t:'정비례 y=2x', a:2,b:-1,c:0, d:'y = 2x'},
-    {t:'일차 y=2x+1', a:2,b:-1,c:-1, d:'y = 2x + 1'},
-    {t:'x = 3', a:1,b:0,c:3, d:'x = 3'},
-    {t:'y = -2', a:0,b:1,c:-2, d:'y = -2'},
-    {t:'2x+3y=6', a:2,b:3,c:6, d:'2x + 3y = 6'},
-    {t:'x+y=4', a:1,b:1,c:4, d:'x + y = 4'}
-  ];
   function initSetup(){
     // 방 생성은 수업활동 센터로 이전 — 여기서는 진행 중인 방만 보여준다
     loadActiveRooms();
