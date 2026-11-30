@@ -342,7 +342,7 @@ body { font-family: 'Noto Sans KR', -apple-system, sans-serif; background: #f8fa
     <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
       <div>
         <h3 id="planEditTitle" style="margin:0 0 6px;font-size:17px;font-weight:800;color:#0f172a;">✏️ 진도 계획 편집</h3>
-        <div id="planEditSubtitle" style="font-size:12px;color:#64748b;margin-bottom:14px;">차시별 제목·내용·메모를 입력하세요.</div>
+        <div id="planEditSubtitle" style="font-size:12px;color:#64748b;margin-bottom:14px;">차시별 제목·내용·메모를 입력하세요. 왼쪽 <span style="color:#1e3a8a;font-weight:700;">⋮⋮</span> 를 끌어 순서를 바꿀 수 있어요.</div>
       </div>
       <button class="btn btn-gray" onclick="closePlanEdit()" style="flex:none;padding:6px 10px;font-size:16px;line-height:1;" title="닫기">✕</button>
     </div>
@@ -2168,17 +2168,81 @@ function addPlanRow(plan) {
   plan = plan || { lessonNo: (document.querySelectorAll('#planEditRows > div').length + 1), title:'', content:'', memo:'' };
   var div = document.createElement('div');
   div.className = 'plan-row';
-  div.style.cssText = 'display:flex;flex-direction:column;gap:6px;padding:10px;background:#f8fafc;border-radius:8px;';
+  div.draggable = true;
+  div.style.cssText = 'display:flex;flex-direction:column;gap:6px;padding:10px;background:#f8fafc;border-radius:8px;transition:background .15s;';
   div.innerHTML =
     '<div style="display:flex;align-items:center;gap:8px;">' +
-      '<span style="flex:none;text-align:center;font-weight:800;color:#1e3a8a;font-size:13px;min-width:44px;">' + plan.lessonNo + '차시</span>' +
-      '<input data-lesson="' + plan.lessonNo + '" class="plan-title-input form-input" type="text" placeholder="제목 (예: 일차방정식의 풀이)" value="' + escapeHtml(plan.title||'') + '" style="font-size:13px;font-weight:700;flex:1;">' +
-      '<button onclick="this.closest(\'.plan-row\').remove()" class="btn btn-danger" style="flex:none;padding:6px 9px;">✕</button>' +
+      '<span class="plan-handle" title="끌어서 순서 변경" style="flex:none;cursor:grab;color:#94a3b8;font-size:18px;line-height:1;user-select:none;padding:4px 2px;touch-action:none;">⋮⋮</span>' +
+      '<span class="plan-ln" style="flex:none;text-align:center;font-weight:800;color:#1e3a8a;font-size:13px;min-width:44px;">' + plan.lessonNo + '차시</span>' +
+      '<input class="plan-title-input form-input" type="text" placeholder="제목 (예: 일차방정식의 풀이)" value="' + escapeHtml(plan.title||'') + '" style="font-size:13px;font-weight:700;flex:1;">' +
+      '<button onclick="this.closest(\'.plan-row\').remove();renumberPlanRows();" class="btn btn-danger" style="flex:none;padding:6px 9px;">✕</button>' +
     '</div>' +
     '<input class="plan-content-input form-input" type="text" placeholder="수업 내용 (다루는 개념·활동)" value="' + escapeHtml(plan.content||'') + '" style="font-size:13px;">' +
     '<textarea class="plan-memo-input form-input" placeholder="메모 (목표, 준비물, 참고사항 등)" style="font-size:12px;resize:vertical;min-height:36px;height:48px;">' + escapeHtml(plan.memo||'') + '</textarea>';
   document.getElementById('planEditRows').appendChild(div);
+  renumberPlanRows();
 }
+
+// 차시번호 재매김 — DOM 순서대로 1부터
+function renumberPlanRows(){
+  var rows = document.querySelectorAll('#planEditRows > .plan-row');
+  rows.forEach(function(r,i){ var ln=r.querySelector('.plan-ln'); if(ln) ln.textContent=(i+1)+'차시'; });
+}
+
+// 드래그 순서 변경 — 데스크톱(HTML5 drag) + 터치(pointer)
+(function(){
+  var dragging=null, box;
+  function getBox(){ return box || (box=document.getElementById('planEditRows')); }
+  function rowAtY(y){
+    var rows=[].slice.call(getBox().querySelectorAll('.plan-row:not(.dragging)'));
+    return rows.find(function(r){ var rc=r.getBoundingClientRect(); return y < rc.top + rc.height/2; });
+  }
+  // HTML5 drag (데스크톱)
+  document.addEventListener('dragstart', function(e){
+    var r=e.target.closest && e.target.closest('.plan-row');
+    if(!r || !getBox().contains(r)) return;
+    dragging=r; r.classList.add('dragging'); r.style.opacity='.4';
+    try{ e.dataTransfer.effectAllowed='move'; e.dataTransfer.setData('text/plain',''); }catch(_){}
+  });
+  document.addEventListener('dragover', function(e){
+    if(!dragging) return; e.preventDefault();
+    var after=rowAtY(e.clientY);
+    if(after) getBox().insertBefore(dragging, after); else getBox().appendChild(dragging);
+  });
+  document.addEventListener('dragend', function(){
+    if(!dragging) return;
+    dragging.classList.remove('dragging'); dragging.style.opacity=''; dragging=null;
+    renumberPlanRows();
+  });
+  // Pointer(터치) — 손잡이에서만 시작
+  var tDragging=null, tOffsetY=0, tGhost=null;
+  document.addEventListener('pointerdown', function(e){
+    if(e.pointerType==='mouse') return;      // 마우스는 위 HTML5 로직이 처리
+    var h=e.target.closest && e.target.closest('.plan-handle');
+    if(!h) return;
+    var r=h.closest('.plan-row'); if(!r || !getBox().contains(r)) return;
+    e.preventDefault();
+    tDragging=r; tOffsetY=e.clientY - r.getBoundingClientRect().top;
+    r.classList.add('dragging'); r.style.opacity='.4';
+    h.setPointerCapture(e.pointerId);
+    h.addEventListener('pointermove', onMove);
+    h.addEventListener('pointerup', onUp);
+    h.addEventListener('pointercancel', onUp);
+    function onMove(ev){
+      if(!tDragging) return;
+      var after=rowAtY(ev.clientY);
+      if(after) getBox().insertBefore(tDragging, after); else getBox().appendChild(tDragging);
+    }
+    function onUp(){
+      if(!tDragging) return;
+      tDragging.classList.remove('dragging'); tDragging.style.opacity=''; tDragging=null;
+      h.removeEventListener('pointermove', onMove);
+      h.removeEventListener('pointerup', onUp);
+      h.removeEventListener('pointercancel', onUp);
+      renumberPlanRows();
+    }
+  });
+})();
 
 function savePlan() {
   var btn = document.getElementById('savePlanBtn');
