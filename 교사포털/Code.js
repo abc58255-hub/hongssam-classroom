@@ -42,6 +42,7 @@ var RPC_WHITELIST = [
   'havrutaOpen', 'havrutaStage', 'havrutaFocus', 'havrutaDeleteQ', 'havrutaClose', 'havrutaCandidate', 'havrutaNames', 'havrutaDeleteSession',
   'probabilityOpen', 'probabilitySettings', 'probabilityClose', 'probabilityResetContribs',
   'activityList', 'activityDraft', 'activitySetState', 'activityDelete', 'activityUpdate',
+  'logAiUsage', 'getAiUsage', 'getOpenRouterCredits',
   'simOpenSet', 'simCloseSet', 'simDeleteSet', 'simGetSet', 'simUpdateSet', 'simShowSet', 'simResetAttempts', 'simRecomputeScores'
 ];
 
@@ -585,4 +586,100 @@ function activityDelete(token, act, id) {
 function activityUpdate(token, act, id, patch) {
   if (!_teacherOk_(token)) return { success: false, message: '로그인이 만료됐어요.' };
   return _lessonCall_({ op: 'actUpdate', act: act, id: id, patch: patch });
+}
+
+// ══════════════════════════════════════════════════════════════
+//  💰 AI 사용량 — 세 앱이 OpenRouter 호출 후 _logAiUsage_로 보내면 시트에 적재
+// ══════════════════════════════════════════════════════════════
+var AI_USAGE_TAB = 'AI사용량';
+function _aiUsageSheet_() {
+  var id = ClassCore.getAuthSheetId();
+  if (!id) throw new Error('인증 시트 ID 없음');
+  var ss = SpreadsheetApp.openById(id);
+  var sh = ss.getSheetByName(AI_USAGE_TAB);
+  if (!sh) {
+    sh = ss.insertSheet(AI_USAGE_TAB);
+    sh.getRange(1, 1, 1, 8).setValues([['날짜', '시각', '앱', '모델', 'prompt_tokens', 'completion_tokens', '총토큰', 'cost_usd']]);
+  }
+  return sh;
+}
+
+// 각 앱이 UrlFetch로 호출 — 토큰·게이트 없음(앱 내부에서 과제채점/AI분석 등 신뢰 가능 경로에서만 호출)
+// 호출: logAiUsage({app:'과제채점', model:'...', usage:{prompt_tokens, completion_tokens}, cost:0.0012})
+function logAiUsage(payload) {
+  try {
+    var p = payload || {};
+    var u = p.usage || {};
+    var pt = Number(u.prompt_tokens || 0);
+    var ct = Number(u.completion_tokens || 0);
+    var cost = Number(p.cost || 0);
+    var now = new Date();
+    _aiUsageSheet_().appendRow([
+      Utilities.formatDate(now, 'Asia/Seoul', 'yyyy-MM-dd'),
+      Utilities.formatDate(now, 'Asia/Seoul', 'HH:mm:ss'),
+      String(p.app || '기타'),
+      String(p.model || ''),
+      pt, ct, pt + ct, cost
+    ]);
+    return { success: true };
+  } catch (e) { return { success: false, message: String(e) }; }
+}
+
+// 교사 대시보드용 집계 — 이번달 · 지난달 · 앱별
+function getAiUsage(token) {
+  if (!_teacherOk_(token)) return { success: false, message: '로그인이 만료됐어요.' };
+  try {
+    var sh = _aiUsageSheet_();
+    var last = sh.getLastRow();
+    if (last < 2) return { success: true, thisMonth: { cost: 0, calls: 0, tokens: 0, byApp: {} }, lastMonth: { cost: 0, calls: 0 }, today: { cost: 0, calls: 0 } };
+    var rows = sh.getRange(2, 1, last - 1, 8).getValues();
+    var now = new Date();
+    var tz = 'Asia/Seoul';
+    var ym = Utilities.formatDate(now, tz, 'yyyy-MM');
+    var lastYm = Utilities.formatDate(new Date(now.getFullYear(), now.getMonth() - 1, 1), tz, 'yyyy-MM');
+    var today = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
+    var tm = { cost: 0, calls: 0, tokens: 0, byApp: {}, byModel: {} };
+    var lm = { cost: 0, calls: 0 };
+    var td = { cost: 0, calls: 0 };
+    rows.forEach(function (r) {
+      var d = String(r[0] || '');            // yyyy-MM-dd
+      if (!d) return;
+      var app = String(r[2] || '기타');
+      var model = String(r[3] || '');
+      var tokens = Number(r[6] || 0);
+      var cost = Number(r[7] || 0);
+      var rowYm = d.substring(0, 7);
+      if (rowYm === ym) {
+        tm.cost += cost; tm.calls++; tm.tokens += tokens;
+        tm.byApp[app] = tm.byApp[app] || { cost: 0, calls: 0, tokens: 0 };
+        tm.byApp[app].cost += cost; tm.byApp[app].calls++; tm.byApp[app].tokens += tokens;
+        if (model) {
+          tm.byModel[model] = tm.byModel[model] || { cost: 0, calls: 0 };
+          tm.byModel[model].cost += cost; tm.byModel[model].calls++;
+        }
+        if (d === today) { td.cost += cost; td.calls++; }
+      } else if (rowYm === lastYm) { lm.cost += cost; lm.calls++; }
+    });
+    return { success: true, thisMonth: tm, lastMonth: lm, today: td, month: ym };
+  } catch (e) { return { success: false, message: String(e) }; }
+}
+
+// OpenRouter 크레딧 잔액 — 공식 API 조회
+function getOpenRouterCredits(token) {
+  if (!_teacherOk_(token)) return { success: false, message: '로그인이 만료됐어요.' };
+  try {
+    var key = ClassCore.getConfig('OpenRouter키', '') || ClassCore.getConfig('OPENROUTER_KEY', '');
+    if (!key) return { success: false, message: 'OpenRouter 키가 없습니다 (ClassCore 설정 OpenRouter키).' };
+    var res = UrlFetchApp.fetch('https://openrouter.ai/api/v1/credits', {
+      method: 'get', muteHttpExceptions: true,
+      headers: { 'Authorization': 'Bearer ' + key }
+    });
+    if (res.getResponseCode() !== 200) return { success: false, message: 'HTTP ' + res.getResponseCode() };
+    var j = JSON.parse(res.getContentText());
+    var d = j.data || j;
+    // OpenRouter 응답: {total_credits, total_usage} 또는 {balance, usage}
+    var total = Number(d.total_credits !== undefined ? d.total_credits : (d.balance || 0));
+    var used = Number(d.total_usage !== undefined ? d.total_usage : (d.usage || 0));
+    return { success: true, total: total, used: used, remaining: total - used };
+  } catch (e) { return { success: false, message: String(e) }; }
 }

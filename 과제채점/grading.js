@@ -1664,7 +1664,9 @@ function aiGradeSubmission(params) {
       return { success: false, message: 'API 오류(' + code + '): ' + msg + (raw ? ' | ' + raw : '') };
     }
 
-    let text = JSON.parse(res.getContentText()).choices[0].message.content.trim();
+    var _body = JSON.parse(res.getContentText());
+    _logAiUsage_('과제채점', _body, cfg.model);
+    let text = _body.choices[0].message.content.trim();
     text = text.replace(/^```[a-z]*\n?/i,'').replace(/\n?```$/,'').trim();
     const result = _parseAiJsonLoose_(text);
     if (!result) return { success: false, message: 'JSON 파싱 실패: ' + text.substring(0, 150) };
@@ -1860,4 +1862,21 @@ function seedAchievementSheet() {
     sh.setFrozenRows(1);
     return { success: true, count: rows.length };
   } catch (e) { return { success: false, message: e.toString() }; }
+}
+
+// ── 💰 AI 사용량 로깅 (교사포털의 logAiUsage로 1건 전송, 실패해도 본 흐름 안 깨짐) ──
+var _AI_USAGE_URL = 'https://script.google.com/macros/s/AKfycbw8M03W7ECbqUzCPJkPb1YGrEo3SRORTDaxoTMLz5yoUw8pTLpIPAIH1qpfgJY80J9v/exec';
+function _logAiUsage_(appName, body, model) {
+  try {
+    if (!body || !body.usage) return;
+    var u = body.usage, cost = 0;
+    if (typeof u.cost === 'number') cost = u.cost;
+    else if (u.cost_details && typeof u.cost_details.total_cost === 'number') cost = u.cost_details.total_cost;
+    UrlFetchApp.fetch(_AI_USAGE_URL, {
+      method: 'post',
+      contentType: 'text/plain;charset=utf-8',
+      payload: JSON.stringify({ fn: 'logAiUsage', args: [{ app: appName, model: model || '', usage: { prompt_tokens: u.prompt_tokens || 0, completion_tokens: u.completion_tokens || 0 }, cost: cost }] }),
+      muteHttpExceptions: true
+    });
+  } catch (_) {}
 }

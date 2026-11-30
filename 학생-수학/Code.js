@@ -1494,6 +1494,7 @@ function autoGradeNewSubmission(rowIdx, taskName, studentId, studentName, prevAi
           break;
         }
         var body = JSON.parse(res.getContentText());
+        _logAiUsage_('학생-수학', body, cfg.model);
         var contentText = body && body.choices && body.choices[0] && body.choices[0].message && body.choices[0].message.content;
         if (!contentText) {   // 빈 응답 → 재시도
           lastErr = 'AI 빈 응답';
@@ -1970,4 +1971,21 @@ function saveSheetId(input) {
   } catch (e) {
     return { success: false, message: '스프레드시트를 열 수 없어요. ID와 접근 권한을 확인해주세요.' };
   }
+}
+
+// ── 💰 AI 사용량 로깅 (교사포털의 logAiUsage로 1건 전송, 실패해도 본 흐름 안 깨짐) ──
+var _AI_USAGE_URL = 'https://script.google.com/macros/s/AKfycbw8M03W7ECbqUzCPJkPb1YGrEo3SRORTDaxoTMLz5yoUw8pTLpIPAIH1qpfgJY80J9v/exec';
+function _logAiUsage_(appName, body, model) {
+  try {
+    if (!body || !body.usage) return;
+    var u = body.usage, cost = 0;
+    if (typeof u.cost === 'number') cost = u.cost;
+    else if (u.cost_details && typeof u.cost_details.total_cost === 'number') cost = u.cost_details.total_cost;
+    UrlFetchApp.fetch(_AI_USAGE_URL, {
+      method: 'post',
+      contentType: 'text/plain;charset=utf-8',
+      payload: JSON.stringify({ fn: 'logAiUsage', args: [{ app: appName, model: model || '', usage: { prompt_tokens: u.prompt_tokens || 0, completion_tokens: u.completion_tokens || 0 }, cost: cost }] }),
+      muteHttpExceptions: true
+    });
+  } catch (_) {}
 }

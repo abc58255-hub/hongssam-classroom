@@ -128,6 +128,7 @@ function analyzeTaskText(text, fileAttachment) {
       return { success: false, message: 'API 오류 (' + code + '): ' + errMsg };
     }
     var body = JSON.parse(res.getContentText());
+    _logAiUsage_('AI업무분석', body, cfg.model);
     var content = body.choices[0].message.content.trim();
     content = content.replace(/^```[a-z]*\n?/i, '').replace(/\n?```$/, '').trim();
     var parsed = _parseAiJsonLoose_(content);
@@ -304,4 +305,21 @@ function doPost(e) {
     out = { ok: true, result: fn.apply(null, req.args || []) };
   } catch (err) { out = { ok: false, error: String(err && err.message || err) }; }
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// ── 💰 AI 사용량 로깅 (교사포털의 logAiUsage로 1건 전송, 실패해도 본 흐름 안 깨짐) ──
+var _AI_USAGE_URL = 'https://script.google.com/macros/s/AKfycbw8M03W7ECbqUzCPJkPb1YGrEo3SRORTDaxoTMLz5yoUw8pTLpIPAIH1qpfgJY80J9v/exec';
+function _logAiUsage_(appName, body, model) {
+  try {
+    if (!body || !body.usage) return;
+    var u = body.usage, cost = 0;
+    if (typeof u.cost === 'number') cost = u.cost;
+    else if (u.cost_details && typeof u.cost_details.total_cost === 'number') cost = u.cost_details.total_cost;
+    UrlFetchApp.fetch(_AI_USAGE_URL, {
+      method: 'post',
+      contentType: 'text/plain;charset=utf-8',
+      payload: JSON.stringify({ fn: 'logAiUsage', args: [{ app: appName, model: model || '', usage: { prompt_tokens: u.prompt_tokens || 0, completion_tokens: u.completion_tokens || 0 }, cost: cost }] }),
+      muteHttpExceptions: true
+    });
+  } catch (_) {}
 }
