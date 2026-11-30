@@ -54,15 +54,25 @@
   })();
 </script>
 <style>
+/* 디자인 토큰 — 색·간격·둥글기를 한 곳에서 (Taste: one system) */
+:root {
+  --bg:#f8fafc; --fg:#0f172a; --muted:#64748b; --line:#e2e8f0;
+  --accent:#2563eb; --accent-dark:#1d4ed8; --accent-ink:#1e3a8a;
+  --surface:#fff; --surface-soft:#f1f5f9;
+  --radius-sm:8px; --radius:12px; --radius-lg:16px;
+  --shadow-sm:0 1px 2px rgba(15,23,42,.05);
+  --shadow:0 4px 12px rgba(15,23,42,.08);
+  --shadow-lg:0 12px 32px rgba(15,23,42,.14);
+}
 * { box-sizing: border-box; margin: 0; padding: 0; }
-body { font-family: 'Noto Sans KR', -apple-system, sans-serif; background: #f8fafc; color: #0f172a; min-height: 100vh; }
+body { font-family: 'Noto Sans KR', -apple-system, sans-serif; background: var(--bg); color: var(--fg); min-height: 100vh; }
 
-/* Login */
-#loginScreen { display: flex; align-items: center; justify-content: center; min-height: 100vh; background: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 100%); }
-.login-box { background: white; border-radius: 20px; padding: 36px 32px; width: 100%; max-width: 380px; box-shadow: 0 20px 60px rgba(0,0,0,0.2); }
+/* Login — 조용한 진입 (그라데이션·대형 그림자 걷어냄) */
+#loginScreen { display: flex; align-items: center; justify-content: center; min-height: 100vh; background: var(--surface-soft); }
+.login-box { background: var(--surface); border-radius: var(--radius-lg); padding: 40px 32px; width: 100%; max-width: 360px; box-shadow: var(--shadow); border: 1px solid var(--line); }
 .login-logo { font-size: 36px; text-align: center; margin-bottom: 8px; }
-.login-title { font-size: 20px; font-weight: 800; color: #0f172a; text-align: center; margin-bottom: 4px; }
-.login-sub { font-size: 13px; color: #64748b; text-align: center; margin-bottom: 24px; }
+.login-title { font-size: 20px; font-weight: 800; color: var(--fg); text-align: center; margin-bottom: 4px; letter-spacing:-.3px; }
+.login-sub { font-size: 13px; color: var(--muted); text-align: center; margin-bottom: 24px; }
 .login-input { width: 100%; padding: 12px 16px; border: 2px solid #e2e8f0; border-radius: 10px; font-size: 15px; outline: none; transition: border 0.2s; margin-bottom: 12px; }
 .login-input:focus { border-color: #3b82f6; }
 .login-btn { width: 100%; padding: 13px; background: #1e3a8a; color: white; border: none; border-radius: 10px; font-size: 15px; font-weight: 700; cursor: pointer; transition: background 0.2s; }
@@ -72,17 +82,19 @@ body { font-family: 'Noto Sans KR', -apple-system, sans-serif; background: #f8fa
 
 /* App */
 #app { display: none; }
-.header { background: #1e3a8a; color: white; padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 8px rgba(0,0,0,0.15); }
-.header-title { font-size: 18px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
-.header-actions { display: flex; gap: 8px; }
-.btn { padding: 8px 14px; border: none; border-radius: 8px; font-weight: 700; font-size: 13px; cursor: pointer; transition: opacity 0.2s; }
-.btn:hover { opacity: 0.85; }
-.btn-primary { background: #3b82f6; color: white; }
-.btn-amber { background: #fef3c7; color: #d97706; }
-.btn-gray { background: #e2e8f0; color: #374151; }
-.btn-danger { background: #fee2e2; color: #dc2626; }
-.btn-green { background: #dcfce7; color: #16a34a; }
-.btn-purple { background: #f5f3ff; color: #7c3aed; }
+.header { background: var(--surface); color: var(--fg); padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 100; border-bottom: 1px solid var(--line); }
+.header-title { font-size: 19px; font-weight: 800; display: flex; align-items: center; gap: 8px; letter-spacing:-.3px; }
+.header-actions { display: flex; gap: 6px; }
+.btn { padding: 8px 14px; border: 1px solid transparent; border-radius: var(--radius-sm); font-weight: 700; font-size: 13px; cursor: pointer; transition: background .15s, border-color .15s; background: var(--surface); color: var(--fg); }
+.btn:hover { background: var(--surface-soft); }
+.btn-primary { background: var(--accent); color: white; border-color: var(--accent); }
+.btn-primary:hover { background: var(--accent-dark); }
+.btn-amber { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+.btn-gray { background: var(--surface); color: var(--muted); border-color: var(--line); }
+.btn-danger { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+.btn-green { background: #dcfce7; color: #166534; border-color: #bbf7d0; }
+.btn-purple { background: var(--surface); color: #6d28d9; border-color: #e9d5ff; }
+.btn-purple:hover { background: #faf5ff; }
 
 /* Group selector bar */
 .group-bar { background: white; border-bottom: 1px solid #e2e8f0; padding: 10px 16px; display: flex; align-items: center; gap: 8px; overflow-x: auto; flex-shrink: 0; }
@@ -99,8 +111,9 @@ body { font-family: 'Noto Sans KR', -apple-system, sans-serif; background: #f8fa
 
 /* Tabs */
 .tabs { display: flex; background: #f1f5f9; padding: 5px; border-radius: 12px; margin-bottom: 16px; gap: 4px; }
-.tab-btn { flex: 1; padding: 9px 0; border: none; border-radius: 8px; font-weight: 800; font-size: 13px; cursor: pointer; background: transparent; color: #64748b; transition: all 0.2s; white-space: nowrap; }
-.tab-btn.active { background: white; color: #3b82f6; box-shadow: 0 2px 6px rgba(0,0,0,0.06); }
+.tab-btn { flex: 1; padding: 9px 0; border: none; border-radius: var(--radius-sm); font-weight: 700; font-size: 13.5px; cursor: pointer; background: transparent; color: var(--muted); transition: background .15s, color .15s; white-space: nowrap; }
+.tab-btn:hover { color: var(--fg); }
+.tab-btn.active { background: var(--surface); color: var(--accent); font-weight: 800; box-shadow: var(--shadow-sm); }
 
 /* Table */
 .syl-table-wrap { overflow-x: auto; }
@@ -184,8 +197,8 @@ body { font-family: 'Noto Sans KR', -apple-system, sans-serif; background: #f8fa
 <div id="loginScreen">
   <div class="login-box">
     <div class="login-logo">📋</div>
-    <div class="login-title">진도표 관리</div>
-    <div class="login-sub">교사용 시스템</div>
+    <div class="login-title">진도표</div>
+    <div class="login-sub">수업 계획과 진행을 한 곳에서</div>
     <input type="password" id="loginPw" class="login-input" placeholder="교사 비밀번호" onkeydown="if(event.key==='Enter') doLogin()">
     <button id="loginBtn" class="login-btn" onclick="doLogin()">로그인</button>
     <div id="loginError" class="login-error"></div>
@@ -195,11 +208,11 @@ body { font-family: 'Noto Sans KR', -apple-system, sans-serif; background: #f8fa
 <!-- 메인 앱 -->
 <div id="app">
   <div class="header">
-    <div class="header-title">📋 진도표 관리</div>
+    <div class="header-title">진도표</div>
     <div class="header-actions">
-      <button class="btn btn-purple" onclick="openPlanManage()">📚 계획 관리</button>
-      <button class="btn btn-primary" onclick="openPlanEdit()">✏️ 계획 편집</button>
-      <button class="btn btn-gray" onclick="openSylSettings()">⚙️ 설정</button>
+      <button class="btn btn-purple" onclick="openPlanManage()" title="학기별 계획 묶음 만들기·불러오기·복제">계획 묶음</button>
+      <button class="btn btn-primary" onclick="openPlanEdit()" title="지금 선택한 계획의 차시별 내용 편집">차시 편집</button>
+      <button class="btn btn-gray" onclick="openSylSettings()" title="보여줄 반·주간 자동 채움 설정">설정</button>
     </div>
   </div>
 
@@ -211,10 +224,10 @@ body { font-family: 'Noto Sans KR', -apple-system, sans-serif; background: #f8fa
   <div class="main">
     <!-- 탭 -->
     <div class="tabs">
-      <button id="tab-5" class="tab-btn active" onclick="switchTab(5)">🗓️ 시간표</button>
-      <button id="tab-1" class="tab-btn" onclick="switchTab(1)">📋 진도표</button>
-      <button id="tab-2" class="tab-btn" onclick="switchTab(2)">📊 반별 현황</button>
-      <button id="tab-4" class="tab-btn" onclick="switchTab(4)">📅 시간표 생성</button>
+      <button id="tab-5" class="tab-btn active" onclick="switchTab(5)">시간표</button>
+      <button id="tab-1" class="tab-btn" onclick="switchTab(1)">진도</button>
+      <button id="tab-2" class="tab-btn" onclick="switchTab(2)">반별 현황</button>
+      <button id="tab-4" class="tab-btn" onclick="switchTab(4)">시간표 생성</button>
     </div>
 
     <!-- 탭1: 진도표 -->
