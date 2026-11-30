@@ -85,74 +85,10 @@
     }).catch(function () {});
   }
 </script>
-<style>
-  /* 홍샘교실 — 무인양품 톤 (베이지 종이 + 잉크 블랙, 세리프 제목) */
-  :root{
-    --ink:#1c1917;        /* 진한 먹색 — 블랙보다 따뜻 */
-    --muted:#78716c;      /* 돌색 */
-    --faint:#a8a29e;
-    --line:#e7e5e4;
-    --line-strong:#d6d3d1;
-    --paper:#faf7f2;      /* 아이보리 종이 */
-    --paper-2:#f5f0e8;    /* 한 톤 짙은 종이 */
-    --card:#fffdf9;       /* 카드 한 톤 밝게 */
-    --accent-sage:#87937a;    /* 흐린 쑥색 — 포인트 */
-    --accent-sage-soft:#e8ebe3;
-    --radius:10px; --radius-sm:6px; --radius-lg:14px;
-    --font-serif: 'Noto Serif KR', 'Nanum Myeongjo', 'Apple SD Gothic Neo', ui-serif, Georgia, serif;
-    --font-sans: 'Pretendard', -apple-system, 'Apple SD Gothic Neo', system-ui, sans-serif;
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: var(--font-sans); background: var(--paper); color: var(--ink); min-height: 100vh; letter-spacing:-.15px; -webkit-font-smoothing:antialiased; }
-  .hidden { display: none !important; }
-
-  /* 로그인 */
-  #login { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--paper); padding: 20px; }
-  .login-card { background: var(--card); padding: 48px 36px 40px; border-radius: var(--radius-lg); border: 1px solid var(--line); width: 360px; text-align: center; }
-  .login-card h1 { font-family: var(--font-serif); font-size: 26px; font-weight: 500; margin-bottom: 6px; letter-spacing:.5px; color: var(--ink); }
-  .login-card p { color: var(--muted); font-size: 12.5px; margin-bottom: 28px; letter-spacing:.3px; }
-  .login-card input { width: 100%; padding: 13px 14px; border: 1px solid var(--line); border-radius: var(--radius); font-size: 15px; margin-bottom: 12px; background: var(--paper); color: var(--ink); font-family: inherit; }
-  .login-card input:focus { outline: none; border-color: var(--ink); background: var(--card); }
-  .btn { background: var(--ink); color: var(--paper); border: 1px solid var(--ink); padding: 13px 20px; border-radius: var(--radius); font-size: 14px; font-weight: 500; letter-spacing: 1px; cursor: pointer; width: 100%; transition: opacity .15s; font-family: inherit; }
-  .btn:hover { opacity: .85; }
-
-  /* 헤더 */
-  header { padding: 24px 24px 12px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; max-width: 1100px; margin: 0 auto; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
-  header h1 { font-family: var(--font-serif); font-size: 22px; font-weight: 500; white-space: nowrap; letter-spacing:.5px; color: var(--ink); }
-  header .spacer { flex: 1; }
-  .small { background: transparent; color: var(--muted); border: 1px solid var(--line); padding: 7px 12px; border-radius: var(--radius-sm); font-size: 12.5px; font-weight: 500; cursor: pointer; white-space: nowrap; transition: border-color .15s, color .15s; font-family: inherit; letter-spacing:.3px; }
-  .small:hover { border-color: var(--ink); color: var(--ink); }
-  .hr-chip { background: var(--accent-sage-soft); color: #4a5240; font-size: 11.5px; font-weight: 500; padding: 4px 11px; border-radius: 999px; letter-spacing:.3px; }
-
-  main { padding: 12px 24px 72px; max-width: 1100px; margin: 0 auto; }
-  .group { margin-top: 36px; }
-  .group h2 { font-family: var(--font-serif); font-size: 13px; color: var(--muted); letter-spacing: 2px; margin-bottom: 14px; font-weight: 400; text-transform: none; }
-  .group h2::before { content:'— '; color: var(--faint); }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
-
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 20px 18px; cursor: pointer; transition: border-color .2s, background .2s; text-decoration: none; color: inherit; display: block; position: relative; }
-  .card:hover { border-color: var(--ink); background: var(--paper-2); }
-  .card .icon { font-size: 20px; margin-bottom: 12px; display: block; opacity: .75; filter: grayscale(.3); }
-  .card h3 { font-size: 15px; font-weight: 600; margin-bottom: 4px; letter-spacing:-.1px; color: var(--ink); }
-  .card p { font-size: 11.5px; color: var(--muted); line-height: 1.55; letter-spacing:.1px; }
-  .card.off { cursor: default; opacity: .45; }
-  .card.off:hover { border-color: var(--line); background: var(--card); }
-  .card .off-tag { position: absolute; top: 14px; right: 14px; font-size: 10px; font-weight: 500; color: #9f1239; background: transparent; padding: 2px 8px; border-radius: 999px; border: 1px solid #fecdd3; letter-spacing:.3px; }
-  .card .set-link { display: inline-block; margin-top: 8px; font-size: 11.5px; color: var(--muted); text-decoration: underline; cursor: pointer; }
-
-  .toast { position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--paper); padding: 11px 22px; border-radius: 999px; font-size: 13px; font-weight: 500; letter-spacing:.3px; z-index: 100; opacity: 0; transition: opacity .2s; }
-  .toast.show { opacity: 1; }
-  .loading { text-align: center; color: var(--muted); padding: 60px; font-size: 13px; letter-spacing:.3px; }
-  .modal-bg { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(28,25,23,.45); display: flex; align-items: center; justify-content: center; z-index: 60; padding: 16px; }
-  .modal { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 28px; width: 440px; max-width: 92vw; max-height: 88vh; overflow-y: auto; color: var(--ink); }
-  .modal h2 { font-family: var(--font-serif); font-size: 19px; font-weight: 500; letter-spacing:.3px; }
-  .modal input { width: 100%; padding: 11px 13px; border: 1px solid var(--line); border-radius: var(--radius); font-size: 14px; background: var(--paper); color: var(--ink); font-family: inherit; }
-  .modal input:focus { outline: none; border-color: var(--ink); background: var(--card); }
-</style>
-<!-- 세리프 폰트 로드 (한글 세리프: Noto Serif KR) -->
+<!-- 세리프 폰트 preconnect (FOUT 최소화) — muji.css 가 실제 폰트를 @import 함 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../muji.css">
 </head>
 <body>
 
