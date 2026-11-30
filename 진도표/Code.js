@@ -49,7 +49,7 @@ function doGet() {
 }
 
 // PWA(Pages) 프론트에서 google.script.run 어댑터로 호출 — text/plain {fn,args} → {ok,result|error}
-var RPC_WHITELIST = ['bulkChangeLessons','bulkCompleteDay','bulkFillPlanned','createGroup','createPlan','deleteGroup','deleteMovedInLesson','deletePlan','deleteSemester','deleteSyllabusCheck','generateAndApplySchedule','getClassList','getGroups','getPlanList','getSemesterList','getSyllabusData','getSyllabusPlanById','getTimetableList','renamePlan','saveMovedInLesson','saveSylClassList','saveSyllabusCheck','saveSyllabusPlan','saveSyllabusPlanById','updateGroup','verifyTeacher','getDayOverrides','saveDayOverride','deleteDayOverride'];
+var RPC_WHITELIST = ['bulkChangeLessons','bulkCompleteDay','bulkFillPlanned','createGroup','createPlan','deleteGroup','deleteMovedInLesson','deletePlan','deleteSemester','deleteSyllabusCheck','generateAndApplySchedule','getClassList','getGroups','getPlanList','getSemesterList','getSyllabusData','getSyllabusPlanById','getTimetableList','renamePlan','saveMovedInLesson','saveSylClassList','saveSyllabusCheck','saveSyllabusPlan','saveSyllabusPlanById','setPrimaryPlan','updateGroup','verifyTeacher','getDayOverrides','saveDayOverride','deleteDayOverride'];
 function doPost(e) {
   var out;
   try {
@@ -150,7 +150,8 @@ function getGroups() {
   try {
     var ss = SpreadsheetApp.openById(SHEET_ID);
     var sh = _ensureSh(ss, '커리큘럼그룹', ['그룹ID','그룹명','반목록','생성일','계획ID','계획명'], '#7c3aed');
-    var groups = [{ id: '기본', name: '기본', classes: _getDefaultClasses_(ss), isDefault: true, planId: '기본', planName: '기본 계획' }];
+    var primary = getPrimaryPlanId();
+    var groups = [{ id: '기본', name: '기본', classes: _getDefaultClasses_(ss), isDefault: true, planId: '기본', planName: '기본 계획', isPrimary: primary === '기본' }];
     if (sh.getLastRow() >= 2) {
       var rows = sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues();
       rows.forEach(function(r) {
@@ -159,10 +160,10 @@ function getGroups() {
         var cls = r[2] ? String(r[2]).split(',').map(function(c){return c.trim();}).filter(Boolean) : [];
         var pid = String(r[4]||'').trim() || String(r[0]).trim();
         var pname = String(r[5]||'').trim() || pid;
-        groups.push({ id: String(r[0]).trim(), name: String(r[1]||r[0]).trim(), classes: cls, planId: pid, planName: pname });
+        groups.push({ id: String(r[0]).trim(), name: String(r[1]||r[0]).trim(), classes: cls, planId: pid, planName: pname, isPrimary: primary === pid });
       });
     }
-    return { success: true, groups: groups };
+    return { success: true, groups: groups, primaryPlanId: primary };
   } catch(e) { return { success: false, groups: [], message: e.toString() }; }
 }
 
@@ -197,10 +198,24 @@ function _getGroupPlanId_(gid, ss) {
 // 계획 전용 행: A='_plan_'+planId, B=계획명, C='', D=생성일, E=planId, F=계획명
 // =====================================================
 
+function getPrimaryPlanId() {
+  try { return PropertiesService.getScriptProperties().getProperty('primaryPlanId') || ''; }
+  catch(_) { return ''; }
+}
+function setPrimaryPlan(planId) {
+  try {
+    var pid = String(planId||'').trim();
+    if (!pid) { PropertiesService.getScriptProperties().deleteProperty('primaryPlanId'); return { success: true, planId: '' }; }
+    PropertiesService.getScriptProperties().setProperty('primaryPlanId', pid);
+    return { success: true, planId: pid };
+  } catch(e) { return { success: false, message: e.toString() }; }
+}
+
 function getPlanList() {
   try {
     var ss = SpreadsheetApp.openById(SHEET_ID);
     var sh = ss.getSheetByName('커리큘럼그룹');
+    var primary = getPrimaryPlanId();
     var planMap = {};
     if (sh && sh.getLastRow() >= 2) {
       var rows = sh.getRange(2, 1, sh.getLastRow()-1, 6).getValues();
@@ -210,9 +225,9 @@ function getPlanList() {
         if (!planMap[pid]) planMap[pid] = String(r[5]||r[1]||'').trim() || pid;
       });
     }
-    var plans = [{ id: '기본', name: '기본 계획', isDefault: true }];
-    Object.keys(planMap).forEach(function(pid) { plans.push({ id: pid, name: planMap[pid] }); });
-    return { success: true, plans: plans };
+    var plans = [{ id: '기본', name: '기본 계획', isDefault: true, isPrimary: primary === '기본' }];
+    Object.keys(planMap).forEach(function(pid) { plans.push({ id: pid, name: planMap[pid], isPrimary: primary === pid }); });
+    return { success: true, plans: plans, primaryPlanId: primary };
   } catch(e) { return { success: false, plans: [], message: e.toString() }; }
 }
 
@@ -259,6 +274,8 @@ function renamePlan(planId, newName) {
 function deletePlan(planId) {
   try {
     if (!planId || planId === '기본') return { success: false, message: '기본 계획은 삭제할 수 없습니다.' };
+    // 기본 지정 해제
+    if (getPrimaryPlanId() === planId) { try { PropertiesService.getScriptProperties().deleteProperty('primaryPlanId'); } catch(_) {} }
     var ss = SpreadsheetApp.openById(SHEET_ID);
     var grpSh = ss.getSheetByName('커리큘럼그룹');
     if (grpSh && grpSh.getLastRow() >= 2) {

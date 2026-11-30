@@ -556,84 +556,96 @@
 
   try { if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG); } catch(_) {}
 
-  // ── 💰 AI 사용량 모달 ──
+  // ── 💰 AI 사용량 — 작은 팝업 모달 ──
   function openAiUsage() {
-    var main = document.getElementById('portalMain');
-    main.innerHTML = '<div class="loading">AI 사용량 불러오는 중…</div>';
-    // 사용량 + 잔액 병렬 조회
+    closeAiUsage();
+    var bg = document.createElement('div');
+    bg.className = 'modal-bg';
+    bg.id = 'aiUsageBg';
+    bg.onclick = function(e){ if (e.target === bg) closeAiUsage(); };
+    bg.innerHTML = '<div class="modal" style="width:420px;"><div class="loading" style="padding:40px 0;">AI 사용량 불러오는 중…</div></div>';
+    document.body.appendChild(bg);
+    renderAiUsage(null, null, true);
+
     var gotUsage = null, gotCred = null, done = 0;
-    function render() {
+    function onBoth() {
       if (++done < 2) return;
+      renderAiUsage(gotUsage, gotCred, false);
+    }
+    google.script.run.withSuccessHandler(function(r){ gotUsage = r; onBoth(); })
+      .withFailureHandler(function(e){ gotUsage = { success:false, message:e.message }; onBoth(); })
+      .getAiUsage(TOKEN);
+    google.script.run.withSuccessHandler(function(r){ gotCred = r; onBoth(); })
+      .withFailureHandler(function(e){ gotCred = { success:false, message:e.message }; onBoth(); })
+      .getOpenRouterCredits(TOKEN);
+  }
+  function closeAiUsage(){ var el = document.getElementById('aiUsageBg'); if (el) el.remove(); }
+  function renderAiUsage(gotUsage, gotCred, loading){
+    var bg = document.getElementById('aiUsageBg');
+    if (!bg) return;
+    var body;
+    if (loading) {
+      body = '<div class="loading" style="padding:40px 0;">AI 사용량 불러오는 중…</div>';
+    } else {
       var u = (gotUsage && gotUsage.success) ? gotUsage : null;
       var c = (gotCred && gotCred.success) ? gotCred : null;
-      var tm = u && u.thisMonth || { cost: 0, calls: 0, tokens: 0, byApp: {}, byModel: {} };
-      var td = u && u.today || { cost: 0, calls: 0 };
-      var lm = u && u.lastMonth || { cost: 0, calls: 0 };
-      var fmtUSD = function (v) { return '$' + (Number(v) || 0).toFixed(2); };
-      var fmtNum = function (v) { return (Number(v) || 0).toLocaleString('ko-KR'); };
-      // 남은 크레딧 바
+      var tm = (u && u.thisMonth) || { cost:0, calls:0, tokens:0, byApp:{}, byModel:{} };
+      var td = (u && u.today) || { cost:0, calls:0 };
+      var lm = (u && u.lastMonth) || { cost:0, calls:0 };
+      var fmtUSD = function(v){ return '$' + (Number(v) || 0).toFixed(2); };
+      var fmtNum = function(v){ return (Number(v) || 0).toLocaleString('ko-KR'); };
+
+      // 남은 크레딧
       var credBlock = '';
       if (c) {
         var pct = c.total > 0 ? Math.min(100, (c.used / c.total) * 100) : 0;
-        var remColor = pct > 90 ? '#dc2626' : pct > 70 ? '#d97706' : '#059669';
-        credBlock = '<div style="background:#0f172a;border:1px solid #334155;border-radius:12px;padding:14px 16px;margin-bottom:14px;">'
-          + '<div style="font-size:12px;color:#94a3b8;font-weight:700;margin-bottom:6px;">OpenRouter 크레딧</div>'
-          + '<div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;">'
-            + '<span style="font-size:24px;font-weight:900;color:' + remColor + ';">' + fmtUSD(c.remaining) + '</span>'
-            + '<span style="font-size:12px;color:#64748b;">남음 · 전체 ' + fmtUSD(c.total) + ' · 사용 ' + fmtUSD(c.used) + '</span>'
+        var remColor = pct > 90 ? '#9f1239' : pct > 70 ? '#a16207' : 'var(--accent-sage)';
+        credBlock = '<div style="border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;margin-bottom:12px;background:var(--paper);">'
+          + '<div style="font-size:11px;color:var(--muted);letter-spacing:.5px;margin-bottom:4px;">OpenRouter 크레딧</div>'
+          + '<div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;">'
+            + '<span style="font-family:var(--font-serif);font-size:22px;color:' + remColor + ';">' + fmtUSD(c.remaining) + '</span>'
+            + '<span style="font-size:11px;color:var(--muted);">남음 · 전체 ' + fmtUSD(c.total) + '</span>'
           + '</div>'
-          + '<div style="height:8px;background:#1e293b;border-radius:4px;margin-top:8px;overflow:hidden;">'
-            + '<div style="height:100%;width:' + pct.toFixed(1) + '%;background:' + remColor + ';"></div></div></div>';
+          + '<div style="height:4px;background:var(--line);border-radius:2px;margin-top:8px;overflow:hidden;">'
+            + '<div style="height:100%;width:' + pct.toFixed(1) + '%;background:' + remColor + ';"></div>'
+          + '</div></div>';
       } else {
-        credBlock = '<div style="background:#1e293b;color:#94a3b8;border-radius:12px;padding:12px 14px;margin-bottom:14px;font-size:12px;">OpenRouter 크레딧 조회 실패: ' + esc((gotCred && gotCred.message) || '') + '</div>';
+        credBlock = '<div style="font-size:11.5px;color:var(--muted);padding:8px 0;">크레딧 조회 실패</div>';
       }
-      // 앱별 분해
-      var apps = Object.keys(tm.byApp).sort(function (a, b) { return tm.byApp[b].cost - tm.byApp[a].cost; });
-      var appBlock = apps.length ? apps.map(function (k) {
-        var a = tm.byApp[k];
-        var share = tm.cost > 0 ? (a.cost / tm.cost) * 100 : 0;
-        return '<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #1e293b;">'
-          + '<span style="flex:1;font-weight:800;color:#e2e8f0;">' + esc(k) + '</span>'
-          + '<span style="color:#94a3b8;font-size:12px;">' + fmtNum(a.tokens) + ' 토큰 · ' + a.calls + '회</span>'
-          + '<span style="font-weight:900;color:#fbbf24;min-width:70px;text-align:right;">' + fmtUSD(a.cost) + '</span>'
-          + '<span style="color:#64748b;font-size:11px;min-width:40px;text-align:right;">' + share.toFixed(0) + '%</span>'
-          + '</div>';
-      }).join('') : '<div style="color:#64748b;padding:14px 0;text-align:center;font-size:13px;">이번 달 기록이 아직 없어요. AI 기능을 쓰면 여기에 쌓여요.</div>';
-      // 모델별 간단 요약
-      var models = Object.keys(tm.byModel || {}).sort(function (a, b) { return tm.byModel[b].cost - tm.byModel[a].cost; });
-      var modelBlock = models.length ? '<div style="margin-top:14px;font-size:11px;color:#64748b;">모델별: '
-        + models.map(function (m) { return esc(m) + ' ' + fmtUSD(tm.byModel[m].cost); }).join(' · ') + '</div>' : '';
 
-      main.innerHTML = '<div class="group">'
-        + '<h2 style="display:flex;align-items:center;gap:12px;text-transform:none;letter-spacing:0;">'
-          + '<button class="small" onclick="loadPortal()">← 포털</button>'
-          + '<span>💰 AI 사용량</span>'
-          + '<button class="small" style="margin-left:auto;" onclick="openAiUsage()">🔄 새로고침</button></h2>'
-        + credBlock
-        + '<div style="background:#0f172a;border:1px solid #334155;border-radius:12px;padding:16px;">'
-          + '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px;">'
-            + '<div><div style="font-size:12px;color:#94a3b8;font-weight:700;">이번 달 (' + esc(u ? u.month : '') + ')</div>'
-              + '<div style="font-size:30px;font-weight:900;color:#fbbf24;letter-spacing:-.5px;">' + fmtUSD(tm.cost) + '</div></div>'
-            + '<div style="text-align:right;color:#94a3b8;font-size:12px;">'
-              + '오늘 ' + fmtUSD(td.cost) + ' · ' + td.calls + '회<br>'
-              + '지난달 ' + fmtUSD(lm.cost) + ' · ' + lm.calls + '회</div>'
-          + '</div>'
-          + '<div style="font-size:12px;color:#94a3b8;">총 ' + fmtNum(tm.tokens) + ' 토큰 · ' + tm.calls + '회 호출</div>'
-          + appBlock
-          + modelBlock
+      // 앱별 상위 5개만
+      var apps = Object.keys(tm.byApp).sort(function(a,b){ return tm.byApp[b].cost - tm.byApp[a].cost; }).slice(0, 5);
+      var appBlock = apps.length ? apps.map(function(k){
+        var a = tm.byApp[k];
+        return '<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line);font-size:12.5px;">'
+          + '<span style="flex:1;color:var(--ink);">' + esc(k) + '</span>'
+          + '<span style="color:var(--muted);font-size:11px;">' + a.calls + '회</span>'
+          + '<span style="color:var(--ink);min-width:58px;text-align:right;font-variant-numeric:tabular-nums;">' + fmtUSD(a.cost) + '</span>'
+          + '</div>';
+      }).join('') : '<div style="color:var(--muted);padding:12px 0;text-align:center;font-size:12px;">이번 달 기록 없음</div>';
+
+      body = '<div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">'
+          + '<h2 style="flex:1;">AI 사용량</h2>'
+          + '<button class="small" onclick="openAiUsage()" title="새로고침">↻</button>'
+          + '<button class="small" onclick="closeAiUsage()">닫기</button>'
         + '</div>'
-        + '<p style="font-size:11.5px;color:#64748b;margin-top:14px;line-height:1.6;">'
-          + '• 사용량은 각 앱(과제채점·AI업무분석·학생-수학)이 OpenRouter를 부른 뒤 자동 기록돼요.<br>'
-          + '• 지금부터 쌓이는 방식이라 이전 사용분은 OpenRouter 잔액 쪽에만 반영돼요.<br>'
-          + '• 사용 기록은 인증 시트의 "AI사용량" 탭에 저장됩니다.</p>'
+        + credBlock
+        + '<div style="border:1px solid var(--line);border-radius:var(--radius);padding:14px;background:var(--paper);">'
+          + '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px;">'
+            + '<div>'
+              + '<div style="font-size:11px;color:var(--muted);letter-spacing:.5px;">이번 달 ' + esc(u ? u.month : '') + '</div>'
+              + '<div style="font-family:var(--font-serif);font-size:26px;color:var(--ink);letter-spacing:-.3px;">' + fmtUSD(tm.cost) + '</div>'
+            + '</div>'
+            + '<div style="text-align:right;color:var(--muted);font-size:11.5px;line-height:1.55;">'
+              + '오늘 ' + fmtUSD(td.cost) + ' · ' + td.calls + '회<br>'
+              + '지난달 ' + fmtUSD(lm.cost) + ' · ' + lm.calls + '회'
+            + '</div>'
+          + '</div>'
+          + '<div style="font-size:11px;color:var(--muted);margin-bottom:4px;">총 ' + fmtNum(tm.tokens) + ' 토큰 · ' + tm.calls + '회</div>'
+          + appBlock
         + '</div>';
     }
-    google.script.run.withSuccessHandler(function (r) { gotUsage = r; render(); })
-      .withFailureHandler(function (e) { gotUsage = { success: false, message: e.message }; render(); })
-      .getAiUsage(TOKEN);
-    google.script.run.withSuccessHandler(function (r) { gotCred = r; render(); })
-      .withFailureHandler(function (e) { gotCred = { success: false, message: e.message }; render(); })
-      .getOpenRouterCredits(TOKEN);
+    bg.querySelector('.modal').innerHTML = body;
   }
 
   function openPushSetup() {

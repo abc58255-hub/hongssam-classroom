@@ -16,7 +16,7 @@
 <script>
   var GAS_EXEC_URL = 'https://script.google.com/macros/s/AKfycbwn_9wAf1Qyb744x-t3b46CkuikXhg748qryip_tMQYpYUDVz65nPuK_rxVN7LUBkHf9g/exec';
   (function () {
-    var FNS = ['bulkChangeLessons','bulkCompleteDay','bulkFillPlanned','createGroup','createPlan','deleteGroup','deleteMovedInLesson','deletePlan','deleteSemester','deleteSyllabusCheck','generateAndApplySchedule','getClassList','getGroups','getPlanList','getSemesterList','getSyllabusData','getSyllabusPlanById','getTimetableList','renamePlan','saveMovedInLesson','saveSylClassList','saveSyllabusCheck','saveSyllabusPlan','saveSyllabusPlanById','updateGroup','verifyTeacher','getDayOverrides','saveDayOverride','deleteDayOverride'];
+    var FNS = ['bulkChangeLessons','bulkCompleteDay','bulkFillPlanned','createGroup','createPlan','deleteGroup','deleteMovedInLesson','deletePlan','deleteSemester','deleteSyllabusCheck','generateAndApplySchedule','getClassList','getGroups','getPlanList','getSemesterList','getSyllabusData','getSyllabusPlanById','getTimetableList','renamePlan','saveMovedInLesson','saveSylClassList','saveSyllabusCheck','saveSyllabusPlan','saveSyllabusPlanById','setPrimaryPlan','updateGroup','verifyTeacher','getDayOverrides','saveDayOverride','deleteDayOverride'];
     var AUTH_TOKEN = localStorage.getItem('pg_tok') || '';   // verifyTeacher가 발급, 모든 요청에 첨부
     function makeRunner() {
       var ok = function () {}, fail = function (e) { console.error('[RPC]', e); };
@@ -686,6 +686,12 @@ function loadGroups() {
   google.script.run
     .withSuccessHandler(function(res) {
       groupsCache = (res.success ? res.groups : []) || [];
+      // 기본 지정된 계획을 쓰는 그룹을 자동 선택 (초기 로드 1회만)
+      if (!_initialGroupPicked && res.primaryPlanId) {
+        var g = groupsCache.find(function(x){ return x.planId === res.primaryPlanId; });
+        if (g) currentGroupId = g.id;
+      }
+      _initialGroupPicked = true;
       google.script.run
         .withSuccessHandler(function(pRes) {
           plansCache = (pRes.success ? pRes.plans : []) || [{ id: '기본', name: '기본 계획', isDefault: true }];
@@ -707,6 +713,7 @@ function loadGroups() {
     })
     .getGroups();
 }
+var _initialGroupPicked = false;
 
 function renderGroupBar() {
   var bar = document.getElementById('groupBar');
@@ -741,30 +748,70 @@ function loadData() {
   loadSyllabusData();
 }
 
+function _sylCacheKey(){ return 'syl_cache_' + (currentGroupId || '기본') + '_v1'; }
+function _sylLoadLocal(){
+  try {
+    var raw = localStorage.getItem(_sylCacheKey()); if (!raw) return null;
+    var o = JSON.parse(raw);
+    if (!o || !o.at || Date.now() - o.at > 24 * 3600 * 1000) return null; // 24h TTL
+    return o;
+  } catch(_) { return null; }
+}
+function _sylSaveLocal(data){
+  try { localStorage.setItem(_sylCacheKey(), JSON.stringify({ at: Date.now(), data: data })); } catch(_) {}
+}
+
+function _applySylData(res, forceTab) {
+  sylPlanCache    = res.plans      || [];
+  sylCheckCache   = res.checks     || {};
+  sylMovedInCache = res.movedIn    || {};
+  sylScheduleCache= res.schedule   || {};
+  sylHolidayCache = res.holidays   || {};
+  sylTaskRates    = res.taskRates  || {};
+  sylExamInfo     = res.examInfo   || null;
+  sylExamDayCache = res.examDays   || {};
+  sylDayOverrides = res.dayOverrides || { dates:{}, lessons:{} };
+  sylClassList    = (res.classes && res.classes.length > 0) ? res.classes : (allClasses.length > 0 ? allClasses.slice() : []);
+  var targetTab = forceTab || [5,1,2,4].find(function(i) {
+    var el = document.getElementById('tab-content-'+i);
+    return el && el.style.display !== 'none';
+  }) || 1;
+  switchTab(targetTab);
+}
+
 function loadSyllabusData(forceTab) {
   var wrap = document.getElementById('sylTableWrap');
-  if (wrap) wrap.innerHTML = '<div class="loading">불러오는 중...</div>';
+  // 1) 캐시 즉시 렌더 (급하게 확인용) — 서버 응답 기다리지 않음
+  var cached = _sylLoadLocal();
+  var haveFresh = false;
+  if (cached && cached.data) {
+    _applySylData(cached.data, forceTab);
+    // "⟳ 최신화 중" 미세 표시
+    var indicator = document.getElementById('sylSyncIndicator');
+    if (!indicator) {
+      indicator = document.createElement('div');
+      indicator.id = 'sylSyncIndicator';
+      indicator.style.cssText = 'position:fixed;top:12px;right:16px;font-size:11px;color:#78716c;background:rgba(255,253,249,.92);border:1px solid #e7e5e4;padding:4px 10px;border-radius:999px;z-index:50;letter-spacing:.3px;';
+      indicator.textContent = '⟳ 최신화 중';
+      document.body.appendChild(indicator);
+    } else { indicator.style.display = ''; indicator.textContent = '⟳ 최신화 중'; }
+  } else {
+    if (wrap) wrap.innerHTML = '<div class="loading">불러오는 중...</div>';
+  }
+
+  // 2) 서버 재조회 → 데이터 교체 + 캐시 갱신
   google.script.run
     .withFailureHandler(function(err) {
-      if (wrap) wrap.innerHTML = '<div style="color:#ef4444;padding:16px;">오류: ' + err.message + '</div>';
+      var ind = document.getElementById('sylSyncIndicator');
+      if (!cached) { if (wrap) wrap.innerHTML = '<div style="color:#ef4444;padding:16px;">오류: ' + err.message + '</div>'; }
+      if (ind) { ind.textContent = '⚠ 동기화 실패'; setTimeout(function(){ ind.style.display='none'; }, 3000); }
     })
     .withSuccessHandler(function(res) {
       if (!res.success) return;
-      sylPlanCache    = res.plans      || [];
-      sylCheckCache   = res.checks     || {};
-      sylMovedInCache = res.movedIn    || {};
-      sylScheduleCache= res.schedule   || {};
-      sylHolidayCache = res.holidays   || {};
-      sylTaskRates    = res.taskRates  || {};
-      sylExamInfo     = res.examInfo   || null;
-      sylExamDayCache = res.examDays   || {};
-      sylDayOverrides = res.dayOverrides || { dates:{}, lessons:{} };
-      sylClassList    = (res.classes && res.classes.length > 0) ? res.classes : (allClasses.length > 0 ? allClasses.slice() : []);
-      var targetTab = forceTab || [5,1,2,4].find(function(i) {
-        var el = document.getElementById('tab-content-'+i);
-        return el && el.style.display !== 'none';
-      }) || 1;
-      switchTab(targetTab);
+      _sylSaveLocal(res);
+      _applySylData(res, forceTab);
+      var ind = document.getElementById('sylSyncIndicator');
+      if (ind) { ind.style.display='none'; }
     })
     .getSyllabusData(currentGroupId);
 }
@@ -2896,14 +2943,28 @@ function renderPlanManageList() {
   }
   div.innerHTML = plansCache.map(function(plan) {
     var isDefault = plan.isDefault || plan.id === '기본';
+    var starBtn = plan.isPrimary
+      ? '<button class="btn" style="font-size:12px;padding:5px 10px;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;" onclick="doSetPrimary(\'\')" title="기본 해제">★ 기본</button>'
+      : '<button class="btn btn-gray" style="font-size:12px;padding:5px 10px;" onclick="doSetPrimary(\'' + escapeHtml(plan.id) + '\')" title="로그인 시 이 계획을 먼저 열기">☆ 기본으로</button>';
     return '<div style="display:flex;align-items:center;gap:8px;background:#f8fafc;border-radius:10px;padding:12px;border:1px solid #e2e8f0;">'
       + '<div style="flex:1;font-size:14px;font-weight:700;color:#0f172a;">' + escapeHtml(plan.name)
-        + (isDefault ? ' <span style="font-size:11px;color:#94a3b8;font-weight:400;">(기본)</span>' : '') + '</div>'
+        + (isDefault ? ' <span style="font-size:11px;color:#94a3b8;font-weight:400;">(원본)</span>' : '') + '</div>'
+      + starBtn
       + '<button class="btn btn-primary" style="font-size:12px;padding:5px 10px;" onclick="editPlanContent(\'' + escapeHtml(plan.id) + '\')">✏️ 편집</button>'
       + (!isDefault ? '<button class="btn btn-gray" style="font-size:12px;padding:5px 10px;" onclick="doRenamePlan(\'' + escapeHtml(plan.id) + '\',\'' + escapeHtml(plan.name) + '\')">이름변경</button>' : '')
       + (!isDefault ? '<button class="btn btn-danger" style="font-size:12px;padding:5px 10px;" onclick="doDeletePlan(\'' + escapeHtml(plan.id) + '\')">삭제</button>' : '')
       + '</div>';
   }).join('');
+}
+
+function doSetPrimary(planId) {
+  google.script.run
+    .withSuccessHandler(function(res) {
+      if (!res.success) { alert('오류: ' + (res.message||'')); return; }
+      _reloadPlans(renderPlanManageList);
+    })
+    .withFailureHandler(function(e){ alert('오류: ' + e.message); })
+    .setPrimaryPlan(planId);
 }
 
 function _reloadPlans(callback) {
