@@ -62,27 +62,29 @@
   .btn.red:hover { opacity: 1; background: #fef2f2; }
   .btn.orange { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 
-  /* 헤더 */
-  header { background: var(--card); padding: 16px 22px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 10; margin-bottom: 0; }
-  header h1 { font-family: var(--font-serif); font-size: 19px; font-weight: 500; letter-spacing: .3px; color: var(--ink); }
+  /* 헤더 — 세로 공간 축소 */
+  header { background: var(--card); padding: 10px 20px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 10; margin-bottom: 0; min-height: 0; }
+  header h1 { font-family: var(--font-serif); font-size: 17px; font-weight: 500; letter-spacing: .3px; color: var(--ink); }
   header .spacer { flex: 1; }
 
-  /* 탭 */
-  .tabs { display: flex; gap: 2px; padding: 12px 22px 0; border-bottom: 1px solid var(--line); }
-  .tab { padding: 10px 16px 11px; background: transparent; color: var(--muted); font-weight: 500; font-size: 13.5px; letter-spacing: .3px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  /* 탭 — 헤더와 붙여서 전체 상단 축소 */
+  .tabs { display: flex; gap: 2px; padding: 0 20px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 40px; z-index: 9; }
+  .tab { padding: 8px 14px 9px; background: transparent; color: var(--muted); font-weight: 500; font-size: 13px; letter-spacing: .3px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
   .tab:hover { color: var(--ink); }
   .tab.active { color: var(--ink); border-bottom-color: var(--ink); background: transparent; }
-  main { padding: 20px 22px 40px; max-width: 1100px; margin: 0 auto; }
-  .panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
+  main { padding: 14px 20px 40px; max-width: 1200px; margin: 0 auto; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
 
-  /* 폼 */
+  /* 폼 — 가로 꽉 쓰고 textarea 넉넉하게 */
   .row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .row > * { flex: 1 1 220px; min-width: 0; }  /* 작은 요소도 나란히 늘어남 */
   label { display: block; font-size: 11.5px; letter-spacing: .5px; font-weight: 500; color: var(--muted); margin: 14px 0 6px; }
-  .chk-label { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; font-size: 13px; margin-right: 18px; color: var(--ink); }
+  label:first-child { margin-top: 0; }
+  .chk-label { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; font-size: 13px; margin-right: 18px; color: var(--ink); flex: 0 0 auto; }
   .chk-label input { width: auto; }
-  input[type=text], input[type=date], textarea, select { width: 100%; padding: 11px 13px; border: 1px solid var(--line); background: var(--paper); border-radius: var(--radius); font-size: 14px; font-family: inherit; color: var(--ink); }
+  input[type=text], input[type=date], textarea, select { width: 100%; padding: 10px 13px; border: 1px solid var(--line); background: var(--paper); border-radius: var(--radius); font-size: 14px; font-family: inherit; color: var(--ink); line-height: 1.55; }
   input:focus, textarea:focus, select:focus { outline: none; border-color: var(--ink); background: var(--card); }
-  textarea { resize: vertical; min-height: 70px; }
+  textarea { resize: vertical; min-height: 110px; line-height: 1.6; }
 
   /* 테이블 */
   table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13.5px; }
