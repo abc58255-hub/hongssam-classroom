@@ -5,9 +5,13 @@
    폰트 flash 최소화하려면 head에 preconnect 2줄도 함께 두면 좋음.
    ================================================================ */
 
-@import url('https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;500;600&display=swap');
+/* Pretendard 가변 폰트 (본문) — 한글·영문·숫자 균형 좋음 */
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css');
+/* Noto Serif KR (제목 — 명조·단아함) · IBM Plex Serif (영문·숫자 강조) */
+@import url('https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;500;600;700&family=IBM+Plex+Serif:wght@400;500;600&display=swap');
 
 :root {
+  /* 색 */
   --ink:#1c1917;        /* 진한 먹색 — 블랙보다 따뜻 */
   --muted:#78716c;      /* 돌색 */
   --faint:#a8a29e;
@@ -18,13 +22,49 @@
   --card:#fffdf9;       /* 카드 한 톤 밝게 */
   --accent-sage:#87937a;    /* 흐린 쑥색 — 포인트 */
   --accent-sage-soft:#e8ebe3;
+  /* 둥글기 */
   --radius:10px; --radius-sm:6px; --radius-lg:14px;
-  --font-serif: 'Noto Serif KR', 'Nanum Myeongjo', 'Apple SD Gothic Neo', ui-serif, Georgia, serif;
-  --font-sans: 'Pretendard', -apple-system, 'Apple SD Gothic Neo', system-ui, sans-serif;
+  /* 폰트 패밀리 — 역할별 */
+  --font-serif:   'Noto Serif KR', 'Nanum Myeongjo', ui-serif, Georgia, serif;     /* 제목 (한글) */
+  --font-serif-en:'IBM Plex Serif', 'Noto Serif KR', ui-serif, Georgia, serif;     /* 숫자·영문 강조 */
+  --font-sans:    'Pretendard Variable', 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', system-ui, sans-serif;  /* 본문 */
+  /* 폰트 크기·위계 */
+  --fs-display:26px;    /* 로그인·간판 */
+  --fs-h1:20px;         /* 페이지 제목 */
+  --fs-h2:15px;         /* 섹션 소제목 */
+  --fs-body:14px;       /* 본문 */
+  --fs-small:12.5px;    /* 보조 */
+  --fs-tiny:11px;       /* 라벨·캡션 */
+  --lh-tight:1.35;
+  --lh-body:1.65;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
-body { font-family: var(--font-sans); background: var(--paper); color: var(--ink); min-height: 100vh; letter-spacing:-.15px; -webkit-font-smoothing:antialiased; }
+
+/* ── 본문 기본 ── */
+body {
+  font-family: var(--font-sans);
+  font-size: var(--fs-body);
+  font-weight: 400;
+  line-height: var(--lh-body);
+  letter-spacing: -.1px;
+  background: var(--paper);
+  color: var(--ink);
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "ss01", "ss02", "cv01"; /* Pretendard 활자 보정 */
+}
+
+/* ── 제목 위계 (전 앱 공통) ── */
+h1, h2, h3, h4 { font-family: var(--font-serif); font-weight: 500; color: var(--ink); line-height: var(--lh-tight); letter-spacing: .3px; }
+h1 { font-size: var(--fs-h1); font-weight: 500; }
+h2 { font-size: var(--fs-h2); font-weight: 400; letter-spacing: .5px; color: var(--muted); }  /* 섹션 라벨 톤 */
+h3 { font-size: 15.5px; font-weight: 500; letter-spacing: .2px; }
+
+/* 숫자 전용 느낌 (금액·점수·순위 등) — 클래스로 켬 */
+.num { font-family: var(--font-serif-en); font-variant-numeric: tabular-nums lining-nums; letter-spacing: 0; }
+
 .hidden { display: none !important; }
 
 /* ── 로그인 ── */
