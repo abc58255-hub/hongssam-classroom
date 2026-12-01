@@ -62,14 +62,15 @@
   .btn.red:hover { opacity: 1; background: #fef2f2; }
   .btn.orange { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 
-  /* 헤더 — 세로 공간 축소 */
-  header { background: var(--card); padding: 10px 20px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 10; margin-bottom: 0; min-height: 0; }
-  header h1 { font-family: var(--font-serif); font-size: 17px; font-weight: 500; letter-spacing: .3px; color: var(--ink); }
+  /* 헤더 — 한 줄에 제목 · 탭 · 로그아웃 */
+  header { background: var(--card); padding: 0 20px; display: flex; align-items: stretch; gap: 16px; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 10; margin-bottom: 0; flex-wrap: wrap; }
+  header h1 { font-family: var(--font-serif); font-size: 17px; font-weight: 500; letter-spacing: .3px; color: var(--ink); display: flex; align-items: center; padding: 10px 0; flex-shrink: 0; }
   header .spacer { flex: 1; }
+  header .btn { align-self: center; }
 
-  /* 탭 — 헤더와 붙여서 전체 상단 축소 */
-  .tabs { display: flex; gap: 2px; padding: 0 20px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 40px; z-index: 9; }
-  .tab { padding: 8px 14px 9px; background: transparent; color: var(--muted); font-weight: 500; font-size: 13px; letter-spacing: .3px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  /* 탭 — header 안에 흡수. 각 탭이 header 높이와 동일 */
+  .tabs { display: flex; gap: 2px; align-items: stretch; flex-wrap: wrap; }
+  .tab { padding: 0 12px; background: transparent; color: var(--muted); font-weight: 500; font-size: 13px; letter-spacing: .3px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; display: flex; align-items: center; white-space: nowrap; }
   .tab:hover { color: var(--ink); }
   .tab.active { color: var(--ink); border-bottom-color: var(--ink); background: transparent; }
   main { padding: 14px 20px 40px; max-width: 1200px; margin: 0 auto; }
@@ -115,19 +116,18 @@
 <div id="app" class="hidden">
   <header>
     <h1>🔔 알림 관리</h1>
+    <nav class="tabs">
+      <div class="tab active" data-tab="board" onclick="switchTab('board')">📺 칠판공지</div>
+      <div class="tab" data-tab="flash" onclick="switchTab('flash')">🚨 실시간 알림</div>
+      <div class="tab" data-tab="music" onclick="switchTab('music')">🎵 점심 음악</div>
+      <div class="tab" data-tab="dday" onclick="switchTab('dday')">📅 디데이</div>
+      <div class="tab" data-tab="cheer" onclick="switchTab('cheer')">💬 응원문구</div>
+      <div class="tab" data-tab="notice" onclick="switchTab('notice')">📢 학급알림</div>
+      <div class="tab" data-tab="push" onclick="switchTab('push')">🔔 푸시 전송</div>
+    </nav>
     <div class="spacer"></div>
     <button class="btn sm gray" onclick="doLogout()">로그아웃</button>
   </header>
-
-  <div class="tabs">
-    <div class="tab active" data-tab="board" onclick="switchTab('board')">📺 칠판공지</div>
-    <div class="tab" data-tab="flash" onclick="switchTab('flash')">🚨 실시간 알림</div>
-    <div class="tab" data-tab="music" onclick="switchTab('music')">🎵 점심 음악</div>
-    <div class="tab" data-tab="dday" onclick="switchTab('dday')">📅 디데이</div>
-    <div class="tab" data-tab="cheer" onclick="switchTab('cheer')">💬 응원문구</div>
-    <div class="tab" data-tab="notice" onclick="switchTab('notice')">📢 학급알림</div>
-    <div class="tab" data-tab="push" onclick="switchTab('push')">🔔 푸시 전송</div>
-  </div>
 
   <main>
     <!-- 학급알림 -->
