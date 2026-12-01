@@ -45,15 +45,21 @@
 body {
   font-family: var(--font-sans);
   font-size: var(--fs-body);
-  font-weight: 400;
+  font-weight: 430;              /* 400은 작은 글자에서 가늘어 보임. Variable이라 미세 조정 가능 */
   line-height: var(--lh-body);
-  letter-spacing: -.1px;
+  letter-spacing: 0;              /* 마이너스 자간은 작은 글자 가독성 ↓ */
   background: var(--paper);
   color: var(--ink);
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  font-feature-settings: "ss01", "ss02", "cv01"; /* Pretendard 활자 보정 */
+  font-feature-settings: "tnum", "ss01"; /* 숫자 균등폭 + 획 보정 */
+}
+
+/* 작은 글씨 가독성 보강 — 12.5px 이하는 자동으로 조금 두껍게 */
+small, .small-text, .caption, figcaption {
+  font-weight: 500;
+  letter-spacing: .05px;
 }
 
 /* ── 제목 위계 (전 앱 공통) ── */

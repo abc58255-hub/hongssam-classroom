@@ -61,6 +61,29 @@
 /* muji.css 의 전역 선택자(* { margin:0 } 등)가 이미 들어와 있으므로 이 블록은
    진도표 전용 요소만 책임진다. */
 
+/* 진도표 가독성 보강 — 셀·칩·버튼이 작아서 Variable weight를 한 단계 올림 */
+body { font-weight: 450; letter-spacing: 0; }
+.syl-table th, .syl-table td { font-size: 13px; font-weight: 450; letter-spacing: 0; }
+.syl-table td { line-height: 1.5; padding: 10px 11px; color: var(--ink); }
+/* 숫자(차시·날짜·반)는 균등폭 + 세리프로 또렷하게 */
+.syl-table td .num,
+.syl-table td.num,
+.lesson-card,
+.hol-chip,
+.action-btn,
+.cr-btn,
+.actual-btn,
+.tt-copy-btn,
+.tt-period-input,
+.tt-period-sel,
+.tab-btn,
+.group-pill,
+.btn,
+.form-input,
+.preview-table th,
+.preview-table td { font-weight: 500; letter-spacing: 0; }
+.syl-table .num, .lesson-card.num, td.num, .num { font-variant-numeric: tabular-nums lining-nums; font-feature-settings: "tnum" 1; }
+
 /* 로그인 */
 #loginScreen { display: flex; align-items: center; justify-content: center; min-height: 100vh; background: var(--paper); padding: 20px; }
 .login-box { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 44px 32px 36px; width: 100%; max-width: 360px; text-align: center; }
