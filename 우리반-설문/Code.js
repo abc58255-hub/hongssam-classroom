@@ -161,6 +161,110 @@ function deleteSurvey(svId) {
 }
 
 // ══════════════════════════════════════════════════════════════
+//  추천 랭킹 집계 — 모든 설문의 dynamic 질문 중 '추천/칭찬' 성격만 모아 Top N
+// ══════════════════════════════════════════════════════════════
+// opts = { top:10, svIds:[...], includeNegative:false }
+// 반환: { success, totalResponses, scanned, positive:[{sid,name,count,fromSurveys,sampleReasons:[]}], negative:[...] }
+function getPraiseRanking(opts) {
+  try {
+    opts = opts || {};
+    var N = Math.max(1, Math.min(50, parseInt(opts.top) || 10));
+    var includeNeg = !!opts.includeNegative;
+    var svFilter = Array.isArray(opts.svIds) && opts.svIds.length ? opts.svIds : null;
+
+    var sv = getSurveyData();
+    var surveys = sv.surveys || [];
+    var surveyRes = sv.surveyRes || [];
+
+    // 설문별 질문 배열 파싱 + dynamic 인덱스 분류 (positive / negative)
+    var POS = /(칭찬|좋은|잘|열심|밝|친절|배려|도움|긍정|적극|고마|성실|노력|예의|훌륭)/;
+    var NEG = /(흐트|소란|방해|부정|나쁜|문제|흐리|욕|괴롭|따돌|힘들게|불편)/;
+    var svInfo = {}; // svId → { title, posIdx:[], negIdx:[] }
+    surveys.forEach(function(sv){
+      var info = { title: sv.title || '', posIdx: [], negIdx: [] };
+      var qs = [];
+      try { qs = JSON.parse(sv.questions || '[]'); } catch(_) { qs = []; }
+      qs.forEach(function(q, i){
+        if (!q || q.type !== 'dynamic') return;
+        var t = String(q.text || '');
+        if (NEG.test(t) && !POS.test(t)) info.negIdx.push(i);
+        else info.posIdx.push(i); // 기본: positive 로 간주 (모호한 dynamic도 긍정 쪽)
+      });
+      svInfo[sv.id] = info;
+    });
+
+    // 집계
+    var posAgg = {}, negAgg = {};  // key: '학번 이름' → { sid, name, count, fromSurveys:Set, reasons:[] }
+    function bump(agg, key, svTitle, reason) {
+      if (!agg[key]) {
+        var m = key.match(/^(\d{3,6})\s+(.+)$/);
+        agg[key] = { sid: m ? m[1] : '', name: m ? m[2] : key, count: 0, fromSurveys: {}, reasons: [] };
+      }
+      agg[key].count++;
+      agg[key].fromSurveys[svTitle] = (agg[key].fromSurveys[svTitle] || 0) + 1;
+      if (reason && agg[key].reasons.length < 3) agg[key].reasons.push(reason);
+    }
+
+    var scanned = 0;
+    surveyRes.forEach(function(r){
+      if (svFilter && svFilter.indexOf(r.svId) < 0) return;
+      var info = svInfo[r.svId]; if (!info) return;
+      var ans; try { ans = JSON.parse(r.answers); } catch(_) { return; }
+      if (!Array.isArray(ans)) return;
+      scanned++;
+      info.posIdx.forEach(function(i){
+        var obj = ans[i];
+        if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+          Object.keys(obj).forEach(function(k){ bump(posAgg, k, info.title, obj[k]); });
+        } else if (Array.isArray(obj)) {
+          obj.forEach(function(k){ if (typeof k === 'string') bump(posAgg, k, info.title, ''); });
+        }
+      });
+      if (includeNeg) info.negIdx.forEach(function(i){
+        var obj = ans[i];
+        if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+          Object.keys(obj).forEach(function(k){ bump(negAgg, k, info.title, obj[k]); });
+        }
+      });
+    });
+
+    function toList(agg) {
+      return Object.keys(agg).map(function(k){
+        var v = agg[k];
+        return {
+          sid: v.sid, name: v.name, count: v.count,
+          fromSurveys: v.fromSurveys,
+          sampleReasons: v.reasons
+        };
+      }).sort(function(a,b){ return b.count - a.count; }).slice(0, N);
+    }
+
+    return {
+      success: true,
+      totalResponses: surveyRes.length,
+      scanned: scanned,
+      surveysScanned: surveys.length,
+      positive: toList(posAgg),
+      negative: includeNeg ? toList(negAgg) : []
+    };
+  } catch(e) { return { success: false, message: e.toString() }; }
+}
+
+// Apps Script Editor 에서 ▶ 실행용 (로그에 Top 10 출력)
+function logPraiseRanking() {
+  var r = getPraiseRanking({ top: 10 });
+  if (!r.success) { Logger.log('ERROR: ' + r.message); return; }
+  Logger.log('설문 ' + r.surveysScanned + '개 · 응답 ' + r.scanned + '/' + r.totalResponses + ' 집계');
+  Logger.log('── 추천 Top 10 ──');
+  r.positive.forEach(function(p, i){
+    Logger.log((i+1) + '. ' + p.name + ' (' + p.sid + ') — ' + p.count + '표  / 설문: ' + Object.keys(p.fromSurveys).join(', '));
+    if (p.sampleReasons && p.sampleReasons.length) {
+      p.sampleReasons.forEach(function(rs){ Logger.log('    · ' + rs); });
+    }
+  });
+}
+
+// ══════════════════════════════════════════════════════════════
 //  PWA 전환 — doPost RPC + 교사 로그인 게이트 (StudentAuth=코어 공용)
 //  프론트(fcm-sw/survey/)가 google.script.run 어댑터로 호출.
 // ══════════════════════════════════════════════════════════════
@@ -170,6 +274,7 @@ function validateTeacherSession(token){ return StudentAuth.verifyTeacher(token);
 
 var RPC_WHITELIST = [
   'getInitData', 'getSurveyData', 'saveNewSurvey', 'updateSurvey', 'updateSurveyStatus', 'deleteSurvey',
+  'getPraiseRanking',
   'teacherLogin', 'teacherLogout', 'validateTeacherSession'
 ];
 var RPC_NOAUTH = ['teacherLogin', 'teacherLogout', 'validateTeacherSession'];
