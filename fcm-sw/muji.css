@@ -11,17 +11,17 @@
 @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;500;600;700&family=IBM+Plex+Serif:wght@400;500;600&display=swap');
 
 :root {
-  /* 색 */
+  /* 색 — 톤다운 라이트 (2026-12-02: 눈부심 ↓, 선 대비 ↑) */
   --ink:#1c1917;        /* 진한 먹색 — 블랙보다 따뜻 */
-  --muted:#78716c;      /* 돌색 */
-  --faint:#a8a29e;
-  --line:#e7e5e4;
-  --line-strong:#d6d3d1;
-  --paper:#faf7f2;      /* 아이보리 종이 */
-  --paper-2:#f5f0e8;    /* 한 톤 짙은 종이 */
-  --card:#fffdf9;       /* 카드 한 톤 밝게 */
-  --accent-sage:#87937a;    /* 흐린 쑥색 — 포인트 */
-  --accent-sage-soft:#e8ebe3;
+  --muted:#6b5f53;      /* 돌색 — 기존보다 진함 (가독성 ↑) */
+  --faint:#948878;
+  --line:#c9c1b4;       /* 기존 #e7e5e4 → 훨씬 진함 (시인성) */
+  --line-strong:#a89f8f;
+  --paper:#eee9e0;      /* 기존 #faf7f2 → 채도 ↓, 종이 질감 ↑ */
+  --paper-2:#e4ddd0;    /* 한 톤 짙은 종이 */
+  --card:#f6f1e8;       /* 기존 #fffdf9 → 아이보리 톤다운 (눈부심 ↓) */
+  --accent-sage:#7a876e;    /* 흐린 쑥색 — 포인트, 약간 진하게 */
+  --accent-sage-soft:#d8dccb;
   /* 둥글기 */
   --radius:10px; --radius-sm:6px; --radius-lg:14px;
   /* 폰트 패밀리 — 역할별 */
