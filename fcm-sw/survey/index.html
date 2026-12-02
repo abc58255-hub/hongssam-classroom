@@ -14,7 +14,7 @@
   var GAS_EXEC_URL = 'https://script.google.com/macros/s/AKfycbx9zDpMWjN8gadHPPnMQg4peWQZdtW_40SBjsvG6A5w3evbi0-NyKlrotX2iIQsTtp8Zw/exec';
   var __TOKKEY = 'survey_token';
   (function () {
-    var FNS = ['getInitData','getSurveyData','saveNewSurvey','updateSurvey','updateSurveyStatus','deleteSurvey','teacherLogin','teacherLogout','validateTeacherSession'];
+    var FNS = ['getInitData','getSurveyData','saveNewSurvey','updateSurvey','updateSurveyStatus','deleteSurvey','getPraiseRanking','teacherLogin','teacherLogout','validateTeacherSession'];
     function makeRunner() {
       var ok = function () {}, fail = function (e) { console.error('[RPC]', e); };
       var r = {};
@@ -276,6 +276,7 @@
   <div class="section-tabs">
     <div class="section-tab active" id="secTab1" onclick="showSection(1)">📝 설문 제작</div>
     <div class="section-tab" id="secTab2" onclick="showSection(2)">📊 통계 분석</div>
+    <div class="section-tab" id="secTab3" onclick="showSection(3)">🏆 추천 랭킹</div>
   </div>
   <div id="sec1">
   <div id="page-survey-build" class="page-section">
@@ -307,6 +308,29 @@
     </div>
     <div id="surveyResultList"></div>
     <div id="surveyStatsList"></div>
+  </div>
+  </div>
+
+  <div id="sec3" style="display:none;">
+  <div id="page-praise-ranking" class="page-section">
+    <h2 class="page-title">
+      <span style="display:flex;align-items:center;">🏆 추천 랭킹 <span style="font-size:12px;font-weight:600;color:#64748b;margin-left:10px;">모범학생 추천·공적조서 자료</span></span>
+      <span style="display:flex;gap:8px;align-items:center;">
+        <label style="font-size:12px;color:#64748b;">Top</label>
+        <select id="prTop" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;">
+          <option>5</option><option selected>10</option><option>20</option><option>30</option>
+        </select>
+        <label style="font-size:12px;color:#64748b;display:flex;align-items:center;gap:5px;">
+          <input type="checkbox" id="prIncludeNeg"> 부정 지목도 보기
+        </label>
+        <button onclick="loadPraiseRanking()" style="background:#1e3a8a;color:#fff;border:none;padding:8px 14px;border-radius:7px;font-weight:600;font-size:13px;cursor:pointer;">↻ 다시 집계</button>
+      </span>
+    </h2>
+    <div style="background:#fefce8;border:1px solid #fde68a;color:#78350f;padding:10px 14px;border-radius:8px;font-size:12.5px;line-height:1.6;margin-bottom:14px;">
+      전체 설문의 <b>dynamic(친구 지목형) 질문</b> 중 "칭찬·잘·열심·친절·배려·도움·긍정·적극·성실·노력·훌륭" 등 긍정 키워드가 포함된 문항만 모아 지목받은 횟수 집계. 질문별 가중치 없음, 단순 합산.
+    </div>
+    <div id="praiseFilters" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;font-size:12px;"></div>
+    <div id="praiseRankingBody"><div style="text-align:center;padding:40px;color:#94a3b8;">아래 "다시 집계"를 눌러주세요.</div></div>
   </div>
   </div>
 </div>
@@ -367,10 +391,80 @@
   function showSection(n) {
     document.getElementById('sec1').style.display = n===1 ? 'block' : 'none';
     document.getElementById('sec2').style.display = n===2 ? 'block' : 'none';
+    document.getElementById('sec3').style.display = n===3 ? 'block' : 'none';
     document.getElementById('secTab1').classList.toggle('active', n===1);
     document.getElementById('secTab2').classList.toggle('active', n===2);
+    document.getElementById('secTab3').classList.toggle('active', n===3);
     if (n===1) renderSurveyList();
     if (n===2) { populateResultFilter(); }
+    if (n===3) { renderPraiseFilters(); if (!_prFirstLoaded) { _prFirstLoaded = true; loadPraiseRanking(); } }
+  }
+
+  // ─── 🏆 추천 랭킹 ───
+  var _prFirstLoaded = false;
+  var _prExcludeSvIds = {};  // {svId: true} 제외된 설문
+
+  function renderPraiseFilters() {
+    var box = document.getElementById('praiseFilters');
+    if (!box) return;
+    if (!gSurveys || !gSurveys.length) { box.innerHTML = '<span style="color:#94a3b8;">설문이 없어요.</span>'; return; }
+    box.innerHTML = '<span style="color:#64748b;margin-right:4px;align-self:center;">집계할 설문:</span>' + gSurveys.map(function(s){
+      var off = !!_prExcludeSvIds[s.id];
+      var bg = off ? '#f1f5f9' : '#e0f2fe';
+      var col = off ? '#94a3b8' : '#075985';
+      var deco = off ? 'line-through' : 'none';
+      return '<button onclick="togglePraiseSurvey(\'' + s.id + '\')" style="background:' + bg + ';color:' + col + ';border:1px solid #cbd5e1;padding:5px 10px;border-radius:999px;font-size:11.5px;font-weight:600;cursor:pointer;text-decoration:' + deco + ';">' + esc(s.title) + '</button>';
+    }).join('');
+  }
+  function togglePraiseSurvey(svId) {
+    _prExcludeSvIds[svId] = !_prExcludeSvIds[svId];
+    renderPraiseFilters();
+    loadPraiseRanking();
+  }
+  function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+  function loadPraiseRanking() {
+    var body = document.getElementById('praiseRankingBody');
+    body.innerHTML = '<div style="text-align:center;padding:40px;color:#64748b;">집계 중…</div>';
+    var top = parseInt(document.getElementById('prTop').value) || 10;
+    var includeNeg = document.getElementById('prIncludeNeg').checked;
+    var includedSvIds = gSurveys.filter(function(s){ return !_prExcludeSvIds[s.id]; }).map(function(s){ return s.id; });
+    google.script.run
+      .withFailureHandler(function(e){ body.innerHTML = '<div style="color:#dc2626;padding:20px;">오류: ' + esc(e.message) + '</div>'; })
+      .withSuccessHandler(function(r){
+        if (!r || !r.success) { body.innerHTML = '<div style="color:#dc2626;padding:20px;">실패: ' + esc(r && r.message) + '</div>'; return; }
+        renderPraiseRanking(r);
+      })
+      .getPraiseRanking({ top: top, svIds: includedSvIds, includeNegative: includeNeg });
+  }
+
+  function renderPraiseRanking(r) {
+    var body = document.getElementById('praiseRankingBody');
+    var meta = '<div style="font-size:12px;color:#64748b;margin-bottom:12px;">설문 ' + r.surveysScanned + '개 · 응답 ' + r.scanned + '/' + r.totalResponses + '건 집계</div>';
+    body.innerHTML = meta + renderRankingBlock('👍 긍정 추천', r.positive, '#059669')
+      + (r.negative && r.negative.length ? renderRankingBlock('⚠️ 부정 지목', r.negative, '#dc2626') : '');
+  }
+  function renderRankingBlock(title, list, color) {
+    if (!list || !list.length) return '<div style="color:#94a3b8;padding:20px;">기록 없음</div>';
+    var rows = list.map(function(p, i) {
+      var surveysText = Object.keys(p.fromSurveys || {}).map(function(k){
+        return esc(k) + '(' + p.fromSurveys[k] + ')';
+      }).join(' · ');
+      var reasons = (p.sampleReasons || []).filter(function(r){ return r; }).map(function(r){
+        return '<div style="font-size:12px;color:#475569;padding:4px 0;border-top:1px dashed #e2e8f0;">· ' + esc(r) + '</div>';
+      }).join('');
+      return '<div style="background:#fff;border:1px solid #e2e8f0;border-left:4px solid ' + color + ';border-radius:10px;padding:12px 14px;margin-bottom:8px;">'
+        + '<div style="display:flex;align-items:baseline;gap:10px;">'
+          + '<span style="font-family:var(--font-serif,serif);font-size:20px;font-weight:600;color:' + color + ';min-width:36px;">' + (i+1) + '</span>'
+          + '<span style="font-size:14px;color:#94a3b8;font-variant-numeric:tabular-nums;min-width:52px;">' + esc(p.sid) + '</span>'
+          + '<span style="font-size:16px;font-weight:700;color:#0f172a;flex:1;">' + esc(p.name) + '</span>'
+          + '<span style="font-family:var(--font-serif,serif);font-size:22px;font-weight:700;color:' + color + ';">' + p.count + '<span style="font-size:12px;color:#94a3b8;margin-left:2px;">표</span></span>'
+        + '</div>'
+        + '<div style="font-size:11.5px;color:#64748b;margin-top:6px;letter-spacing:.2px;">' + surveysText + '</div>'
+        + (reasons ? '<div style="margin-top:6px;">' + reasons + '</div>' : '')
+      + '</div>';
+    }).join('');
+    return '<h3 style="font-size:14px;color:' + color + ';margin:16px 0 10px;letter-spacing:.3px;">' + title + '</h3>' + rows;
   }
   function toggleSidebar() {}
   function populateResultFilter() {
