@@ -123,6 +123,27 @@ function getClassList() {
 // 헬퍼
 // =====================================================
 
+// 취소 사유 화이트리스트 (프론트 cr-btn 과 동일 집합)
+var CANCEL_MEMOS = ['공휴일','학교행사','체험학습','시험','수행평가','자습','휴교','취소'];
+
+// ── 이동받은 수업 상태 파싱/조립 ──────────────────────────────
+// 상태 포맷: '받음:sourceDate' 또는 '받음:sourceDate|서브상태'
+//   서브상태 = '취소[:사유]' | '이동:targetDate'  (없으면 정상)
+// 파이프가 없으면 서브상태 없음 → 기존 데이터 그대로 동작(하위 호환).
+function _parseMovedStatus_(status) {
+  var s = String(status || '');
+  if (s.indexOf('받음:') !== 0) return { src: '', sub: '' };
+  var body = s.substring(3);
+  var p = body.indexOf('|');
+  if (p < 0) return { src: body.trim(), sub: '' };
+  return { src: body.substring(0, p).trim(), sub: body.substring(p + 1).trim() };
+}
+function _buildMovedStatus_(sourceDate, subStatus) {
+  var base = '받음:' + String(sourceDate || '');
+  var sub = String(subStatus || '').trim();
+  return sub ? (base + '|' + sub) : base;
+}
+
 // 그룹ID에 따라 시트명 반환. 기본 그룹은 원래 이름 그대로.
 function _sn(base, groupId) {
   return (!groupId || groupId === '기본') ? base : base + '_' + groupId;
@@ -938,10 +959,11 @@ function getSyllabusData(groupId) {
 
     // 진도체크 (스키마: 날짜, 반, 실제차시, 메모, 상태, 예상차시)
     // key = 'yyyy-MM-dd_반이름'
-    // status = '' | '취소[:사유]' | '이동:targetDate' | '받음:sourceDate'(이동받은 수업)
+    // status = '' | '취소[:사유]' | '이동:targetDate' | '받음:sourceDate[|서브상태]'(이동받은 수업)
+    //   서브상태 = '취소[:사유]' | '이동:targetDate'  — 이동받은 수업도 일반 수업과 동일 기능 지원
     var checkSh = _ensureSh(ss, _sn('진도체크', gid), ['날짜','반','실제차시','메모','상태','예상차시'], '#10b981');
     var checks = {};
-    var movedIn = {}; // key → [{ lessonNo, sourceDate, memo }]
+    var movedIn = {}; // key → [{ lessonNo, sourceDate, memo, subStatus }]
     if (checkSh.getLastRow() >= 2) {
       var cd = checkSh.getRange(2, 1, checkSh.getLastRow() - 1, 7).getValues(); // 7열=이동교시(G) 포함
       cd.forEach(function(r) {
@@ -956,9 +978,16 @@ function getSyllabusData(groupId) {
         var key = dateStr + '_' + String(r[1]).trim();
         // 이동받은 수업 (다른 날에서 이 날로 이동됨)
         if (status.indexOf('받음:') === 0) {
-          var srcDate = status.substring(3);
+          var mi = _parseMovedStatus_(status);
+          var memoStr = String(r[3]||'').trim();
+          var sub = mi.sub;
+          // 구버전 호환: 서브상태가 없고 메모가 취소사유 화이트리스트면 '취소:사유'로 승격
+          if (!sub && memoStr && CANCEL_MEMOS.indexOf(memoStr) >= 0) sub = '취소:' + memoStr;
           if (!movedIn[key]) movedIn[key] = [];
-          movedIn[key].push({ lessonNo: ln, plannedLessonNo: pln || ln, sourceDate: srcDate, memo: String(r[3]||'').trim(), period: parseInt(r[6]) || 0 });
+          movedIn[key].push({
+            lessonNo: ln, plannedLessonNo: pln || ln, sourceDate: mi.src,
+            memo: memoStr, period: parseInt(r[6]) || 0, subStatus: sub
+          });
           return;
         }
         if (!ln && !pln && status.indexOf('취소') !== 0 && status.indexOf('이동:') !== 0) return;
@@ -1166,14 +1195,17 @@ function saveSylClassList(classes, groupId) {
   } catch(e) { return { success: false, message: e.toString() }; }
 }
 
-// 이동받은 수업 저장 — status='받음:sourceDate' 행 추가/갱신
-// data: { date, cls, lessonNo, sourceDate, memo }
+// 이동받은 수업 저장 — status='받음:sourceDate[|서브상태]' 행 추가/갱신
+// data: { date, cls, lessonNo, plannedLessonNo, sourceDate, memo, period, subStatus }
+//   서브상태로 일반 수업과 동일하게 취소·재이동 표현 가능.
+//   행 매칭은 sourceDate 기준(서브상태 무시) — 상태만 바뀌어도 같은 행을 갱신해야 하므로.
 function saveMovedInLesson(data, groupId) {
   try {
     var gid = groupId || '기본';
     var ss = SpreadsheetApp.openById(SHEET_ID);
     var sh = _ensureSh(ss, _sn('진도체크', gid), ['날짜','반','실제차시','메모','상태','예상차시'], '#10b981');
-    var status = '받음:' + String(data.sourceDate || '');
+    var srcDate = String(data.sourceDate || '');
+    var status = _buildMovedStatus_(srcDate, data.subStatus);
     var ln  = data.lessonNo || 0;
     var pln = data.plannedLessonNo || ln; // 미지정 시 실제와 동일
     var period = parseInt(data.period) || 0; // G열(7) 이동 교시
@@ -1184,11 +1216,11 @@ function saveMovedInLesson(data, groupId) {
         var rowDate = rows[i][0] instanceof Date
           ? Utilities.formatDate(rows[i][0], 'Asia/Seoul', 'yyyy-MM-dd')
           : String(rows[i][0]).trim();
-        if (rowDate === String(data.date).trim() && String(rows[i][1]).trim() === String(data.cls).trim()
-            && String(rows[i][4]||'').trim() === status) {
-          sh.getRange(i + 2, 1, 1, 7).setValues([[data.date, data.cls, ln, data.memo||'', status, pln, period]]);
-          found = true; break;
-        }
+        if (rowDate !== String(data.date).trim()) continue;
+        if (String(rows[i][1]).trim() !== String(data.cls).trim()) continue;
+        if (_parseMovedStatus_(rows[i][4]).src !== srcDate) continue; // 서브상태 무관 매칭
+        sh.getRange(i + 2, 1, 1, 7).setValues([[data.date, data.cls, ln, data.memo||'', status, pln, period]]);
+        found = true; break;
       }
     }
     if (!found) sh.appendRow([data.date, data.cls, ln, data.memo||'', status, pln, period]);
@@ -1196,20 +1228,20 @@ function saveMovedInLesson(data, groupId) {
   } catch(e) { return { success: false, message: e.toString() }; }
 }
 
-// 이동받은 수업 삭제 — status='받음:sourceDate' 행 제거
+// 이동받은 수업 삭제 — 해당 sourceDate 의 '받음:' 행 제거 (서브상태 무관)
 function deleteMovedInLesson(date, cls, sourceDate, groupId) {
   try {
     var gid = groupId || '기본';
     var sh = SpreadsheetApp.openById(SHEET_ID).getSheetByName(_sn('진도체크', gid));
     if (!sh || sh.getLastRow() < 2) return { success: true };
-    var status = '받음:' + String(sourceDate);
+    var src = String(sourceDate);
     var rows = sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues();
     for (var i = rows.length - 1; i >= 0; i--) {
       var rowDate = rows[i][0] instanceof Date
         ? Utilities.formatDate(rows[i][0], 'Asia/Seoul', 'yyyy-MM-dd')
         : String(rows[i][0]).trim();
       if (rowDate === String(date).trim() && String(rows[i][1]).trim() === String(cls).trim()
-          && String(rows[i][4]||'').trim() === status) {
+          && _parseMovedStatus_(rows[i][4]).src === src) {
         sh.deleteRow(i + 2);
       }
     }
@@ -1253,24 +1285,24 @@ function bulkChangeLessons(groupId, mode, start, end, classes, reason) {
     var applied = 0, skipped = 0;
 
     // 이동받은 수업(받음: 행)도 '그 날의 수업'이므로 일괄 변동 대상에 포함한다.
-    // 이동받은 수업은 상태 칸이 '받음:원래날짜'로 쓰이고 있어, 사유는 메모 칸으로 표현.
-    // (프론트가 memo='수행평가' 등을 사유 카드로 렌더링)
+    // 서브상태('받음:원래날짜|취소:사유')로 일반 수업과 동일하게 취소를 표현한다.
     function _movedInRowsInRange_() {
       var out = [];
       if (sh.getLastRow() < 2) return out;
       var raw = sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues();
       for (var i = 0; i < raw.length; i++) {
-        if (String(raw[i][4] || '').trim().indexOf('받음:') !== 0) continue;
+        var st = String(raw[i][4] || '').trim();
+        if (st.indexOf('받음:') !== 0) continue;
         var ds = raw[i][0] instanceof Date
           ? Utilities.formatDate(raw[i][0], 'Asia/Seoul', 'yyyy-MM-dd')
           : String(raw[i][0]).trim();
         if (ds < start || ds > end) continue;
         if (targets.indexOf(String(raw[i][1] || '').trim()) < 0) continue;
-        out.push({ row: i + 2, memo: String(raw[i][3] || '').trim() });
+        var mi = _parseMovedStatus_(st);
+        out.push({ row: i + 2, memo: String(raw[i][3] || '').trim(), src: mi.src, sub: mi.sub, ln: parseInt(raw[i][2]) || 0 });
       }
       return out;
     }
-    var CANCEL_MEMOS = ['공휴일','학교행사','체험학습','시험','수행평가','자습','휴교','취소'];
 
     if (mode === 'restore') {
       var delRows = [];
@@ -1278,10 +1310,13 @@ function bulkChangeLessons(groupId, mode, start, end, classes, reason) {
         if (e.date >= start && e.date <= end && targets.indexOf(e.cls) >= 0 && e.status.indexOf('취소') === 0) delRows.push(e.row);
       });
       delRows.sort(function(a, b) { return b - a; }).forEach(function(r) { sh.deleteRow(r); applied++; });
-      // 이동받은 수업에 걸어둔 사유 메모도 해제 (행은 유지 — 수업 자체는 그 날에 그대로 있음)
+      // 이동받은 수업의 취소 서브상태 해제 (행은 유지 — 수업 자체는 그 날에 그대로 있음)
       _movedInRowsInRange_().forEach(function(m) {
-        if (CANCEL_MEMOS.indexOf(m.memo) < 0) return;
-        sh.getRange(m.row, 4).setValue('');
+        var hadSubCancel = m.sub.indexOf('취소') === 0;
+        var hadMemoCancel = !m.sub && CANCEL_MEMOS.indexOf(m.memo) >= 0; // 구버전 메모 꼼수
+        if (!hadSubCancel && !hadMemoCancel) return;
+        sh.getRange(m.row, 5).setValue(_buildMovedStatus_(m.src, ''));
+        if (hadMemoCancel) sh.getRange(m.row, 4).setValue('');
         applied++;
       });
       return { success: true, applied: applied, skipped: 0 };
@@ -1307,11 +1342,12 @@ function bulkChangeLessons(groupId, mode, start, end, classes, reason) {
       });
     });
     if (appendRows.length > 0) sh.getRange(sh.getLastRow() + 1, 1, appendRows.length, 6).setValues(appendRows);
-    // 이동받은 수업도 같은 사유로 변경 (실제차시 0 + 메모=사유)
-    var reasonMemo = reason || '취소';
+    // 이동받은 수업도 동일하게 취소 — 서브상태에 '취소[:사유]' 기록 (일반 수업과 같은 규칙)
     _movedInRowsInRange_().forEach(function(m) {
+      if (m.sub.indexOf('이동:') === 0) { skipped++; return; }   // 이미 다른 날로 보낸 건 건너뜀
       sh.getRange(m.row, 3).setValue(0);
-      sh.getRange(m.row, 4).setValue(reasonMemo);
+      sh.getRange(m.row, 5).setValue(_buildMovedStatus_(m.src, status));
+      if (CANCEL_MEMOS.indexOf(m.memo) >= 0) sh.getRange(m.row, 4).setValue(''); // 구버전 메모 꼼수 정리
       applied++;
     });
     return { success: true, applied: applied, skipped: skipped };

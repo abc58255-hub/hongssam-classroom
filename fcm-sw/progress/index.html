@@ -636,12 +636,27 @@ var CANCEL_REASONS = {
   '휴교':    { emoji: '🤒', label: '임시 휴교',  bg: '#fdf4ff', color: '#7c3aed' },
 };
 
-// 이동받은 수업에 걸린 '사유'(수행평가·체험학습 등) — 일괄 변동이 메모에 사유를 쓴다.
-// 사유가 있으면 그 날 그 수업은 진도 진행 없이 사유 카드로 표시된다.
+// 이동받은 수업의 서브상태 — 일반 수업의 status 와 동일 규칙
+//   '' (정상) | '취소[:사유]' | '이동:targetDate'
+// 구버전(서브상태 없이 memo 에 사유를 적던 데이터)도 읽어준다.
+function _miSub(mi) {
+  var s = String((mi && mi.subStatus) || '').trim();
+  if (s) return s;
+  var m = String((mi && mi.memo) || '').trim();   // 구버전 폴백
+  if (m && (CANCEL_REASONS[m] || m === '취소')) return '취소:' + m;
+  return '';
+}
+// 이동받은 수업에 걸린 취소 '사유 코드' ('' = 취소 아님)
 function _miReason(mi) {
-  var m = String((mi && mi.memo) || '').trim();
-  if (!m) return '';
-  return (CANCEL_REASONS[m] || m === '취소') ? m : '';
+  var s = _miSub(mi);
+  if (s.indexOf('취소') !== 0) return '';
+  var code = s.indexOf(':') > 0 ? s.substring(s.indexOf(':') + 1) : '';
+  return code || '취소';
+}
+// 이동받은 수업이 '또 다른 날로' 이동되었는지 → 대상 날짜 ('' = 아님)
+function _miMovedTo(mi) {
+  var s = _miSub(mi);
+  return s.indexOf('이동:') === 0 ? s.substring(3) : '';
 }
 
 function _cancelStatusInfo(status) {
@@ -903,7 +918,7 @@ function fillWeek(monday){
     if(typeof sylMovedInCache!=='undefined' && sylMovedInCache){
       Object.keys(sylMovedInCache).forEach(function(k){
         if(k.substring(11)!==cls || k.substring(0,10)>=monday) return;
-        (sylMovedInCache[k]||[]).forEach(function(mi){ if(_miReason(mi)) return; var ln=Math.max(Number(mi.lessonNo)||0, Number(mi.plannedLessonNo)||0); if(ln>last) last=ln; });
+        (sylMovedInCache[k]||[]).forEach(function(mi){ if(_miSub(mi)) return; var ln=Math.max(Number(mi.lessonNo)||0, Number(mi.plannedLessonNo)||0); if(ln>last) last=ln; });
       });
     }
     var next=last+1;
@@ -948,7 +963,7 @@ function computeWeekLessons(monday){
     if(typeof sylMovedInCache!=='undefined' && sylMovedInCache){
       Object.keys(sylMovedInCache).forEach(function(k){
         if(k.substring(11)!==cls || k.substring(0,10)>=monday) return;
-        (sylMovedInCache[k]||[]).forEach(function(mi){ if(_miReason(mi)) return; var ln=Math.max(Number(mi.lessonNo)||0, Number(mi.plannedLessonNo)||0); if(ln>last) last=ln; });
+        (sylMovedInCache[k]||[]).forEach(function(mi){ if(_miSub(mi)) return; var ln=Math.max(Number(mi.lessonNo)||0, Number(mi.plannedLessonNo)||0); if(ln>last) last=ln; });
       });
     }
     var next=last+1; map[cls]={};
@@ -1206,7 +1221,7 @@ function renderLessonMatrix() {
   });
   Object.keys(sylMovedInCache||{}).forEach(function(k){
     var cls=k.substring(11);
-    (sylMovedInCache[k]||[]).forEach(function(mi){ if(_miReason(mi))return; if(Number(mi.lessonNo)>0) markDone(cls, Number(mi.lessonNo), k.substring(0,10)); });
+    (sylMovedInCache[k]||[]).forEach(function(mi){ if(_miSub(mi))return; if(Number(mi.lessonNo)>0) markDone(cls, Number(mi.lessonNo), k.substring(0,10)); });
   });
   var th='<th style="position:sticky;left:0;background:#1e3a8a;color:#fff;z-index:2;text-align:left;padding:8px 10px;min-width:180px;">차시</th>'
     + cols.map(function(c){ return '<th style="background:#1e3a8a;color:#fff;padding:8px 6px;white-space:nowrap;">'+escapeHtml(c)+'</th>'; }).join('');
@@ -1463,9 +1478,23 @@ function renderSylTable() {
           var actual  = mi.lessonNo;
           var miReason = _miReason(mi);
           var miPerf  = !!miReason;
+          var miMovedTo = _miMovedTo(mi);
           var displayLn = actual || planned;
           var miPlan = sylPlanCache.find(function(p){ return p.lessonNo === displayLn; });
           var stateLabel, stateBg, stateBorder, stateColor, stateIcon, stateBadge;
+          // 이동받은 수업이 또 다른 날로 재이동된 경우 — 일반 '이동됨' 셀과 같은 톤
+          if (miMovedTo) {
+            var _td = new Date(miMovedTo + 'T09:00:00');
+            var _tl = isNaN(_td) ? miMovedTo : ((_td.getMonth()+1) + '/' + _td.getDate() + '(' + DAY_KR[_td.getDay()] + ')');
+            html += '<div style="background:#f5f3ff;border:1px solid #ddd6fe;' + CARD + '">'
+              + '<div style="display:flex;align-items:center;gap:3px;margin-bottom:2px;">'
+                + '<span style="opacity:.6;">🔄</span><span style="font-weight:800;color:#7c3aed;">→ ' + _tl + '</span>'
+                + '<span style="font-size:8px;background:#fff;color:#7c3aed;padding:0 4px;border-radius:3px;margin-left:1px;">이동</span>'
+              + '</div>'
+              + '<div style="font-size:9px;color:#7c3aed;opacity:.75;">📍 ' + fromLabel + ' 수업</div>'
+            + '</div>';
+            return;
+          }
           if (miPerf) {
             var _ri = CANCEL_REASONS[miReason] || { emoji:'🚫', label: miReason, bg:'#f1f5f9', color:'#475569' };
             html += '<div style="background:' + _ri.bg + ';border:1px solid ' + _ri.color + '33;' + CARD + '">'
@@ -2038,31 +2067,70 @@ function renderMovedInSection(date, cls) {
       var fromLabel = (fromD.getMonth()+1) + '/' + fromD.getDate() + ' (' + DAY_KR_MI[fromD.getDay()] + ')';
       var planned = mi.plannedLessonNo || mi.lessonNo;
       var actual  = mi.lessonNo;
-      var isPerf  = String(mi.memo||'').trim() === '수행평가';
       var planObj = sylPlanCache.find(function(p){ return p.lessonNo === planned; });
-      var curMode = isPerf ? 'perf' : (!actual ? 'none' : (actual === planned ? 'same' : 'diff'));
       var srcEnc = encodeURIComponent(mi.sourceDate);
       var key = srcEnc;
+
+      // 서브상태 — 일반 수업과 동일: 정상 / 취소[:사유] / 이동:날짜
+      var reason  = _miReason(mi);          // '' 이면 취소 아님
+      var movedTo = _miMovedTo(mi);         // '' 이면 재이동 아님
+      var act = movedTo ? 'move' : (reason ? 'cancel' : 'normal');
+      var curMode = !actual ? 'none' : (actual === planned ? 'same' : 'diff');
+
+      // ① 액션 줄 (정상 / 취소 / 이동) — 일반 수업과 같은 3버튼
+      var actionRow = '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:7px;">'
+        + '<button class="action-btn ' + (act==='normal'?'active-normal':'') + '" onclick="setMovedInAction(\'' + srcEnc + '\',\'normal\')">✅ 정상 수업</button>'
+        + '<button class="action-btn ' + (act==='cancel'?'active-cancel':'') + '" onclick="setMovedInAction(\'' + srcEnc + '\',\'cancel\')">🚫 수업 취소</button>'
+        + '<button class="action-btn ' + (act==='move'?'active-move':'') + '" onclick="setMovedInAction(\'' + srcEnc + '\',\'move\')">🔄 날짜 이동</button>'
+        + '</div>';
+
+      // ② 취소 사유 줄 — 취소일 때만
+      var reasonRow = '';
+      if (act === 'cancel') {
+        var RS = [['','🚫 사유 없음'],['공휴일','🏖️ 공휴일'],['학교행사','🎉 학교 행사'],['체험학습','🏕️ 체험학습'],
+                  ['시험','📝 시험 기간'],['수행평가','📋 수행평가'],['자습','📖 자습'],['휴교','🤒 임시 휴교']];
+        var cur = (reason === '취소') ? '' : reason;
+        reasonRow = '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:7px;">'
+          + RS.map(function(r){
+              return '<button class="cr-btn ' + (cur===r[0]?'active':'') + '" onclick="setMovedInReason(\'' + srcEnc + '\',\'' + r[0] + '\')">' + r[1] + '</button>';
+            }).join('')
+          + '</div>';
+      }
+
+      // ③ 재이동 날짜 입력 — 이동일 때만
+      var moveRow = '';
+      if (act === 'move') {
+        moveRow = '<div style="display:flex;gap:6px;align-items:center;margin-bottom:7px;font-size:12px;">'
+          + '<span style="color:#7c3aed;font-weight:600;">옮길 날짜</span>'
+          + '<input type="date" value="' + escapeHtml(movedTo) + '" onchange="setMovedInMoveDate(\'' + srcEnc + '\',this.value)" '
+            + 'style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;">'
+          + '</div>';
+      }
+
+      // ④ 차시 줄 — 정상일 때만 (취소·이동이면 차시 진행 없음)
+      var lessonRow = '';
+      if (act === 'normal') {
+        lessonRow = '<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">'
+          + '<button class="actual-btn ' + (curMode==='none'?'active-none':'') + '" data-mi="' + key + '" data-mode="none" onclick="setMovedInMode(\'' + srcEnc + '\',\'none\')">📌 수업 전</button>'
+          + '<button class="actual-btn ' + (curMode==='same'?'active-same':'') + '" data-mi="' + key + '" data-mode="same" onclick="setMovedInMode(\'' + srcEnc + '\',\'same\')">✅ 예상대로</button>'
+          + '<button class="actual-btn ' + (curMode==='diff'?'active-diff':'') + '" data-mi="' + key + '" data-mode="diff" onclick="setMovedInMode(\'' + srcEnc + '\',\'diff\')">✏️ 다른 차시</button>'
+          + '<input type="number" min="1" data-mi-input="' + key + '" value="' + (curMode==='diff'?actual:'') + '" placeholder="차시" '
+            + 'style="width:70px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;display:' + (curMode==='diff'?'':'none') + ';" '
+            + 'oninput="updateMovedInActual(\'' + srcEnc + '\',this.value)">'
+          + '</div>';
+      }
+
       return '<div style="background:white;border:1px solid #ddd6fe;border-radius:8px;padding:10px;margin-bottom:6px;">'
         + '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:8px;">'
           + '<div style="min-width:0;">'
             + '<div><span style="font-weight:800;color:#7c3aed;">' + planned + '차시 예정</span>'
               + ' <span style="font-size:11px;color:#a78bfa;">(' + fromLabel + ' 수업)</span></div>'
             + (planObj && planObj.content ? '<div style="font-size:11px;color:#374151;word-break:keep-all;">' + escapeHtml(planObj.content) + '</div>' : '')
-            + (mi.memo ? '<div style="font-size:11px;color:#94a3b8;">' + escapeHtml(mi.memo) + '</div>' : '')
           + '</div>'
           + '<button onclick="removeMovedIn(\'' + escapeHtml(date) + '\',\'' + escapeHtml(cls) + '\',\'' + escapeHtml(mi.sourceDate) + '\')" '
             + 'style="flex-shrink:0;background:#fee2e2;color:#dc2626;border:none;border-radius:6px;padding:5px 9px;cursor:pointer;font-size:11px;font-weight:700;white-space:nowrap;">삭제</button>'
         + '</div>'
-        + '<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">'
-          + '<button class="actual-btn ' + (curMode==='none'?'active-none':'') + '" data-mi="' + key + '" data-mode="none" onclick="setMovedInMode(\'' + srcEnc + '\',\'none\')">📌 수업 전</button>'
-          + '<button class="actual-btn ' + (curMode==='same'?'active-same':'') + '" data-mi="' + key + '" data-mode="same" onclick="setMovedInMode(\'' + srcEnc + '\',\'same\')">✅ 예상대로</button>'
-          + '<button class="actual-btn ' + (curMode==='diff'?'active-diff':'') + '" data-mi="' + key + '" data-mode="diff" onclick="setMovedInMode(\'' + srcEnc + '\',\'diff\')">✏️ 다른 차시</button>'
-          + '<button class="actual-btn ' + (curMode==='perf'?'active-perf':'') + '" data-mi="' + key + '" data-mode="perf" onclick="setMovedInMode(\'' + srcEnc + '\',\'perf\')">📋 수행평가</button>'
-          + '<input type="number" min="1" data-mi-input="' + key + '" value="' + (curMode==='diff'?actual:'') + '" placeholder="차시" '
-            + 'style="width:70px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;display:' + (curMode==='diff'?'':'none') + ';" '
-            + 'oninput="updateMovedInActual(\'' + srcEnc + '\',this.value)">'
-        + '</div>'
+        + actionRow + reasonRow + moveRow + lessonRow
       + '</div>';
     }).join('');
   } else {
@@ -2070,26 +2138,11 @@ function renderMovedInSection(date, cls) {
   }
 }
 
-function setMovedInMode(srcEncoded, mode) {
-  var sourceDate = decodeURIComponent(srcEncoded);
-  var targetDate = document.getElementById('checkDate').value;
-  var cls = document.getElementById('checkCls').value;
-  var tKey = targetDate + '_' + cls;
-  var list = sylMovedInCache[tKey] || [];
-  var mi = list.filter(function(r){ return r.sourceDate === sourceDate; })[0];
-  if (!mi) return;
+// ── 이동받은 수업 공통 저장 ─────────────────────────────────
+// mi 객체를 수정한 뒤 호출하면 캐시·화면·서버를 한 번에 맞춘다.
+function _saveMovedIn(mi, sourceDate, targetDate, cls, opts) {
+  opts = opts || {};
   var planned = mi.plannedLessonNo || mi.lessonNo;
-  if (mode === 'none') {
-    mi.lessonNo = 0; mi.memo = (mi.memo==='수행평가'?'':mi.memo);
-  } else if (mode === 'same') {
-    mi.lessonNo = planned; mi.memo = (mi.memo==='수행평가'?'':mi.memo);
-  } else if (mode === 'perf') { // 수행평가 — 진도 차시 진행 없음
-    mi.lessonNo = 0; mi.memo = '수행평가';
-  } else { // 'diff'
-    var input = document.querySelector('[data-mi-input="' + srcEncoded + '"]');
-    var v = input ? parseInt(input.value) : 0;
-    mi.lessonNo = v || 0; mi.memo = (mi.memo==='수행평가'?'':mi.memo);
-  }
   mi.plannedLessonNo = planned;
   // 원본(이동된) 셀의 lessonNo도 동기화
   var srcKey = sourceDate + '_' + cls;
@@ -2097,14 +2150,74 @@ function setMovedInMode(srcEncoded, mode) {
     sylCheckCache[srcKey].lessonNo = mi.lessonNo;
     sylCheckCache[srcKey].plannedLessonNo = planned;
   }
-  // 모달 섹션 전체 재렌더 (버튼 색상·입력칸 확실히 갱신) — diff 입력 중엔 포커스 유지 위해 건너뜀
-  if (mode !== 'diff') renderMovedInSection(targetDate, cls);
+  if (!opts.skipRerender) renderMovedInSection(targetDate, cls);
   renderSylTable();
-  // 서버 저장 (movedIn + source cell 둘 다)
   google.script.run.withSuccessHandler(function(){})
-    .saveMovedInLesson({ date: targetDate, cls: cls, lessonNo: mi.lessonNo, plannedLessonNo: planned, sourceDate: sourceDate, memo: mi.memo || '', period: mi.period || 0 }, currentGroupId);
+    .saveMovedInLesson({ date: targetDate, cls: cls, lessonNo: mi.lessonNo, plannedLessonNo: planned,
+                         sourceDate: sourceDate, memo: mi.memo || '', period: mi.period || 0,
+                         subStatus: mi.subStatus || '' }, currentGroupId);
   google.script.run.withSuccessHandler(function(){})
     .saveSyllabusCheck({ date: sourceDate, cls: cls, lessonNo: mi.lessonNo, plannedLessonNo: planned, memo: '', status: '이동:' + targetDate }, currentGroupId);
+}
+function _findMi(srcEncoded) {
+  var sourceDate = decodeURIComponent(srcEncoded);
+  var targetDate = document.getElementById('checkDate').value;
+  var cls = document.getElementById('checkCls').value;
+  var list = sylMovedInCache[targetDate + '_' + cls] || [];
+  var mi = list.filter(function(r){ return r.sourceDate === sourceDate; })[0];
+  return mi ? { mi: mi, sourceDate: sourceDate, targetDate: targetDate, cls: cls } : null;
+}
+
+// 액션 전환 (정상 / 취소 / 재이동) — 일반 수업의 setScheduleAction 과 같은 역할
+function setMovedInAction(srcEncoded, action) {
+  var c = _findMi(srcEncoded); if (!c) return;
+  var mi = c.mi;
+  if (action === 'normal') {
+    mi.subStatus = '';
+    if (CANCEL_REASONS[mi.memo] || mi.memo === '취소') mi.memo = ''; // 구버전 메모 꼼수 정리
+  } else if (action === 'cancel') {
+    mi.subStatus = '취소';            // 사유는 아래 버튼으로 추가 선택
+    mi.lessonNo = 0;                  // 취소면 진도 진행 없음
+  } else { // 'move'
+    mi.subStatus = '이동:';           // 날짜는 아래 date input 으로 지정
+    mi.lessonNo = 0;
+  }
+  _saveMovedIn(mi, c.sourceDate, c.targetDate, c.cls);
+}
+// 취소 사유 선택
+function setMovedInReason(srcEncoded, code) {
+  var c = _findMi(srcEncoded); if (!c) return;
+  c.mi.subStatus = '취소' + (code ? ':' + code : '');
+  c.mi.lessonNo = 0;
+  if (CANCEL_REASONS[c.mi.memo] || c.mi.memo === '취소') c.mi.memo = '';
+  _saveMovedIn(c.mi, c.sourceDate, c.targetDate, c.cls);
+}
+// 재이동 대상 날짜 지정 (sourceDate 는 최초 출처 그대로 유지 — 체인 추적 혼선 방지)
+function setMovedInMoveDate(srcEncoded, dateStr) {
+  var c = _findMi(srcEncoded); if (!c) return;
+  if (!dateStr) { c.mi.subStatus = '이동:'; }
+  else { c.mi.subStatus = '이동:' + dateStr; }
+  c.mi.lessonNo = 0;
+  _saveMovedIn(c.mi, c.sourceDate, c.targetDate, c.cls);
+}
+
+function setMovedInMode(srcEncoded, mode) {
+  var c = _findMi(srcEncoded); if (!c) return;
+  var mi = c.mi;
+  var planned = mi.plannedLessonNo || mi.lessonNo;
+  mi.subStatus = '';   // 차시를 만지면 정상 수업으로 간주
+  if (CANCEL_REASONS[mi.memo] || mi.memo === '취소') mi.memo = '';
+  if (mode === 'none') {
+    mi.lessonNo = 0;
+  } else if (mode === 'same') {
+    mi.lessonNo = planned;
+  } else { // 'diff'
+    var input = document.querySelector('[data-mi-input="' + srcEncoded + '"]');
+    var v = input ? parseInt(input.value) : 0;
+    mi.lessonNo = v || 0;
+  }
+  // diff 입력 중엔 포커스 유지를 위해 모달 재렌더 생략
+  _saveMovedIn(mi, c.sourceDate, c.targetDate, c.cls, { skipRerender: mode === 'diff' });
 }
 
 function updateMovedInActual(srcEncoded, val) {
